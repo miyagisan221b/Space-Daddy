@@ -1,0 +1,177 @@
+using System.Diagnostics;
+using DiscoDaddy.Core;
+
+namespace DiscoDaddy.Tests;
+
+public sealed class TempFolder : IDisposable
+{
+    public string Path { get; } = Directory.CreateTempSubdirectory("disco-").FullName;
+
+    public void File(string relative, int bytes, DateTime? touched = null)
+    {
+        var file = System.IO.Path.Combine(Path, relative);
+        var parent = System.IO.Path.GetDirectoryName(file) ?? Path;
+        Directory.CreateDirectory(parent);
+        System.IO.File.WriteAllBytes(file, new byte[bytes]);
+        if (touched is not { } when) return;
+
+        System.IO.File.SetCreationTime(file, when);
+        System.IO.File.SetLastWriteTime(file, when);
+        Directory.SetLastWriteTime(parent, when);
+    }
+
+    public void Dispose() => Directory.Delete(Path, true);
+}
+
+public class ScannerTests
+{
+    [Fact]
+    public async Task Adds_up_every_level()
+    {
+        using var temp = new TempFolder();
+        temp.File("a.bin", 10);
+        temp.File(@"one\b.bin", 20);
+        temp.File(@"one\two\c.bin", 30);
+
+        var root = await Scanner.ScanAsync(temp.Path);
+
+        Assert.Equal(60, root.TotalBytes);
+        Assert.Equal(3, root.FileCount);
+        Assert.Equal(50, Assert.Single(root.Children).TotalBytes);
+    }
+
+    [Fact]
+    public async Task Does_not_follow_junctions()
+    {
+        using var temp = new TempFolder();
+        using var outside = new TempFolder();
+        outside.File("big.bin", 5000);
+        temp.File("small.bin", 5);
+        var link = Path.Combine(temp.Path, "link");
+        using var mklink = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{outside.Path}\"") { CreateNoWindow = true });
+        Assert.NotNull(mklink);
+        await mklink.WaitForExitAsync();
+        Assert.True(File.Exists(Path.Combine(link, "big.bin")));
+
+        var root = await Scanner.ScanAsync(temp.Path);
+        Directory.Delete(link);
+
+        Assert.Equal(5, root.TotalBytes);
+    }
+
+    [Theory]
+    [InlineData("dot.")]
+    [InlineData("space ")]
+    [InlineData(" ")]
+    public async Task Is_not_trapped_by_names_Windows_would_trim(string name)
+    {
+        using var temp = new TempFolder();
+        temp.File("a.bin", 10);
+        var odd = @"\\?\" + Path.Join(temp.Path, name);
+        Directory.CreateDirectory(odd);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        var root = await Scanner.ScanAsync(temp.Path, cancel: stop.Token);
+        Directory.Delete(odd);
+
+        Assert.Equal(10, root.TotalBytes);
+    }
+
+    [Fact]
+    public void A_drive_root_keeps_its_slash() =>
+        Assert.Equal(@"C:\Code", new FolderNode("Code", new FolderNode(@"C:\", null)).Path);
+}
+
+public class GrowthTests
+{
+    private const long GB = 1024L * 1024 * 1024;
+    private static readonly DateTimeOffset Now = new(2026, 12, 22, 3, 30, 0, TimeSpan.Zero);
+
+    private static Snapshot Snap(double daysAgo, long freeGb, params (string Path, long Gb)[] folders) =>
+        new(@"C:\", Now.AddDays(-daysAgo), 1800 * GB, freeGb * GB, folders.ToDictionary(f => f.Path, f => f.Gb * GB, StringComparer.OrdinalIgnoreCase));
+
+    [Fact]
+    public void Names_the_deepest_folder_that_explains_it()
+    {
+        var before = Snap(1, 400, (@"C:\", 100), (@"C:\Code", 50), (@"C:\Code\Game", 20), (@"C:\Code\Game\Logs", 5));
+        var after = Snap(0, 380, (@"C:\", 120), (@"C:\Code", 70), (@"C:\Code\Game", 40), (@"C:\Code\Game\Logs", 24));
+
+        var change = Assert.Single(Growth.Grew(before, after));
+
+        Assert.Equal(@"C:\Code\Game\Logs", change.Path);
+        Assert.Equal("Game › Logs", change.Label);
+        Assert.Equal(19 * GB, change.Bytes);
+    }
+
+    [Fact]
+    public void Growth_is_not_hidden_by_something_else_shrinking()
+    {
+        var before = Snap(1, 400, (@"C:\", 100), (@"C:\Code", 90), (@"C:\Code\A", 50), (@"C:\Code\B", 40));
+        var after = Snap(0, 400, (@"C:\", 100), (@"C:\Code", 90), (@"C:\Code\A", 80), (@"C:\Code\B", 10));
+
+        Assert.Equal(@"C:\Code\A", Assert.Single(Growth.Grew(before, after)).Path);
+        Assert.Equal(@"C:\Code\B", Assert.Single(Growth.Shrank(before, after)).Path);
+    }
+
+    [Fact]
+    public void Counts_down_the_days()
+    {
+        var outlook = Forecast.For(1800 * GB, 240 * GB, Now, [Snap(5, 340)]);
+
+        Assert.Equal(12, outlook.DaysLeft);
+        Assert.Equal(Mood.Watch, outlook.Mood);
+    }
+
+    [Fact]
+    public void Stays_quiet_until_it_has_a_day_of_history()
+    {
+        var outlook = Forecast.For(1800 * GB, 240 * GB, Now, [Snap(0.1, 340)]);
+
+        Assert.Null(outlook.DaysLeft);
+        Assert.Equal(Mood.Fine, outlook.Mood);
+    }
+
+    [Fact]
+    public void A_saved_check_can_be_browsed()
+    {
+        var tree = Snap(0, 400, (@"C:\", 100), (@"C:\Code", 50), (@"C:\Code\Game", 20)).ToTree();
+
+        var code = Assert.Single(tree.Children);
+        Assert.Equal(@"C:\Code\Game", Assert.Single(code.Children).Path);
+        Assert.Equal(20 * GB, code.Children[0].TotalBytes);
+    }
+
+    [Fact]
+    public void Snapshots_survive_a_round_trip_and_a_broken_file()
+    {
+        using var temp = new TempFolder();
+        var store = new SnapshotStore(temp.Path);
+        store.Save(Snap(1, 400, (@"C:\", 100)));
+        temp.File(@"C\20990101-000000.json.gz", 3);
+
+        Assert.Equal(400 * GB, Assert.Single(store.Load(@"C:\")).FreeBytes);
+    }
+}
+
+public class RuleTests
+{
+    private static readonly DateTime Now = new(2026, 12, 22);
+
+    [Fact]
+    public void Offers_only_old_matching_folders()
+    {
+        using var temp = new TempFolder();
+        temp.File(@"OldFrames\1.png", 100, Now.AddDays(-20));
+        temp.File(@"NewFrames\1.png", 100, Now.AddDays(-2));
+        temp.File(@"IonFrames\1.png", 100, Now.AddDays(-20));
+        temp.File(@"Assembly\stock.kit", 100, Now.AddDays(-20));
+        KeepRule[] rules = [new("Frames", temp.Path, "*Frames", 7, ["IonFrames"])];
+
+        var item = Assert.Single(RuleFinder.Find(rules, Now));
+
+        Assert.EndsWith("OldFrames", item.Path);
+        Assert.Equal(100, item.Bytes);
+        temp.File(@"OldFrames\2.png", 1, Now);
+        Assert.False(RuleFinder.StillClearable(item, rules, Now));
+    }
+}

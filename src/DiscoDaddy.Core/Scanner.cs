@@ -1,0 +1,86 @@
+using System.IO.Enumeration;
+using System.Threading.Channels;
+
+namespace DiscoDaddy.Core;
+
+public sealed record ScanProgress(long Files, long Bytes);
+
+public static class Scanner
+{
+    private const int Workers = 8;
+    private const int ProgressEveryFolders = 2000;
+
+    // Without this prefix Windows trims a trailing dot or space from a name, so a folder called "x." opens its parent and never ends.
+    private const string ExactName = @"\\?\";
+
+    private const FileAttributes OnlineOnly = (FileAttributes)0x00400000 | FileAttributes.Offline;
+
+    private static readonly EnumerationOptions Options = new()
+    {
+        AttributesToSkip = 0,
+        IgnoreInaccessible = false,
+        BufferSize = 64 * 1024,
+    };
+
+    private readonly record struct Entry(string? FolderName, long Bytes, bool IsReparse);
+
+    public static async Task<FolderNode> ScanAsync(string root, IProgress<ScanProgress>? progress = null, CancellationToken cancel = default)
+    {
+        var top = new FolderNode(root, null);
+        var queue = Channel.CreateUnbounded<FolderNode>();
+        long pending = 1, folders = 0, files = 0, bytes = 0;
+        queue.Writer.TryWrite(top);
+
+        async Task WorkAsync()
+        {
+            await foreach (var node in queue.Reader.ReadAllAsync(cancel).ConfigureAwait(false))
+            {
+                cancel.ThrowIfCancellationRequested();
+                Read(node);
+                Interlocked.Add(ref pending, node.Children.Length);
+                foreach (var child in node.Children) queue.Writer.TryWrite(child);
+
+                var filesSoFar = Interlocked.Add(ref files, node.FileCount);
+                var bytesSoFar = Interlocked.Add(ref bytes, node.OwnBytes);
+                if (Interlocked.Increment(ref folders) % ProgressEveryFolders == 0) progress?.Report(new(filesSoFar, bytesSoFar));
+                if (Interlocked.Decrement(ref pending) == 0) queue.Writer.Complete();
+            }
+        }
+
+        await Task.WhenAll(Enumerable.Range(0, Workers).Select(_ => Task.Run(WorkAsync, cancel))).ConfigureAwait(false);
+        top.AddUp();
+        return top;
+    }
+
+    private static void Read(FolderNode node)
+    {
+        var path = ExactName + node.Path;
+        var children = new List<FolderNode>();
+        try
+        {
+            var entries = new FileSystemEnumerable<Entry>(path, (ref FileSystemEntry e) => new Entry(
+                e.IsDirectory ? e.FileName.ToString() : null,
+                e.IsDirectory || (e.Attributes & OnlineOnly) != 0 ? 0 : e.Length,
+                (e.Attributes & FileAttributes.ReparsePoint) != 0), Options);
+
+            foreach (var entry in entries)
+            {
+                if (entry.FolderName is null)
+                {
+                    node.OwnBytes += entry.Bytes;
+                    node.FileCount++;
+                }
+                else if (!entry.IsReparse || !Links.PointsElsewhere(Path.Join(path, entry.FolderName)))
+                {
+                    children.Add(new FolderNode(entry.FolderName, node));
+                }
+            }
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            // Normal for system folders and folders deleted mid-scan; the screen shows the shortfall as "Hidden by Windows".
+            node.Unreadable = true;
+        }
+        node.Children = [.. children];
+    }
+}
