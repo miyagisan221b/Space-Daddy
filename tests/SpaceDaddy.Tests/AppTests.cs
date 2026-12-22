@@ -45,6 +45,17 @@ public class RecycleBinTests
     }
 
     [Fact]
+    public void Someone_else_using_the_bin_does_not_cost_you_the_undo()
+    {
+        using var temp = new TempFolder();
+        temp.File("note", 40);
+        var note = Path.Combine(temp.Path, "note");
+        Assert.Null(RecycleBin.ReadNoteAt(note + " that has gone"));
+        using var inUse = File.Open(note, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.Null(RecycleBin.ReadNoteAt(note));
+    }
+
+    [Fact]
     public void Reads_new_and_old_notes_and_ignores_nonsense()
     {
         var path = Encoding.Unicode.GetBytes("C:\\Stuff\\\u00e9t\u00e9\0");

@@ -13,18 +13,36 @@ public static class NightWatch
     public const string Argument = "--watch";
     private const string TaskName = "Space Daddy nightly check";
     private const string AppId = "D20.SpaceDaddy";
-    private const long BigNight = 20L * 1024 * 1024 * 1024;
+    private const string LinkScheme = "spacedaddy";
+    private const long GB = 1024L * 1024 * 1024;
+
+    /// <summary>True when the app was opened by clicking its notification.</summary>
+    public static bool IsFromNotification(IEnumerable<string> arguments) => arguments.Any(a => a.StartsWith(LinkScheme + ":", StringComparison.OrdinalIgnoreCase));
 
     public static async Task RunAsync()
     {
         var worries = new List<(int Rank, string Title, string Detail)>();
-        foreach (var drive in Settings.Load().ReadyDrives())
+        var problems = new List<Exception>();
+        var settings = Settings.Load();
+        foreach (var drive in settings.ReadyDrives())
         {
-            var now = await CheckAsync(drive);
-            var history = Settings.Snapshots.Load(drive.Name);
-            var outlook = Forecast.For(now.TotalBytes, now.FreeBytes, now.TakenAt, history);
-            var biggest = history.Count > 1 ? Growth.Grew(history[^2], now).FirstOrDefault() : null;
-            var bigNight = biggest?.Bytes >= BigNight;
+            Snapshot now;
+            Snapshot? before;
+            try
+            {
+                before = Settings.Snapshots.Newest(drive.Name);
+                now = await CheckAsync(drive);
+                Settings.Snapshots.Save(now);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // One drive being full or unplugged mustn't stop the others from being checked.
+                problems.Add(e);
+                continue;
+            }
+            var outlook = Forecast.For(now.TotalBytes, now.FreeBytes, now.TakenAt, Settings.Snapshots.Readings(drive.Name), settings.LowGB);
+            var biggest = before is null ? null : Growth.Grew(before, now).FirstOrDefault();
+            var bigNight = biggest?.Bytes >= settings.GrewGB * GB;
             if (outlook.Mood == Mood.Fine && !bigNight) continue;
 
             var detail = biggest is null ? $"{Words.Size(now.FreeBytes)} free." : $"{biggest.Label} grew by {Words.Size(biggest.Bytes)}.";
@@ -32,18 +50,15 @@ public static class NightWatch
         }
 
         // One message at most, about the drive that matters most.
-        if (worries.Count > 0) Tell(worries.MaxBy(w => w.Rank));
+        if (worries.Count > 0 && settings.Notify) Tell(worries.MaxBy(w => w.Rank));
+        if (problems.Count > 0) throw new AggregateException(problems);
     }
 
+    /// <summary>Reads a drive. The caller saves the result.</summary>
     public static async Task<Snapshot> CheckAsync(DriveInfo drive, IProgress<ScanProgress>? progress = null, CancellationToken cancel = default)
     {
         var tree = await Scanner.ScanAsync(drive.Name, progress, cancel);
-        return await Task.Run(() =>
-        {
-            var taken = Snapshot.From(tree, drive.TotalSize, drive.TotalFreeSpace, DateTimeOffset.Now);
-            Settings.Snapshots.Save(taken);
-            return taken;
-        }, cancel);
+        return await Task.Run(() => Snapshot.From(tree, drive.TotalSize, drive.TotalFreeSpace, DateTimeOffset.Now), cancel);
     }
 
     public static Task<bool> IsOnAsync() => SchtasksAsync("/Query", "/TN", TaskName);
@@ -91,9 +106,17 @@ public static class NightWatch
     private static void Tell((int Rank, string Title, string Detail) worry)
     {
         using (var key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\AppUserModelId\{AppId}")) key.SetValue("DisplayName", "Space Daddy");
+        // Clicking the notification opens this kind of link, and Windows looks here for what to open it with.
+        using (var link = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{LinkScheme}"))
+        {
+            link.SetValue("", "URL:Space Daddy");
+            link.SetValue("URL Protocol", "");
+            using var command = link.CreateSubKey(@"shell\open\command");
+            command.SetValue("", $"\"{Environment.ProcessPath}\" \"%1\"");
+        }
 
         var xml = new XmlDocument();
-        xml.LoadXml($"<toast><visual><binding template=\"ToastGeneric\"><text>{SecurityElement.Escape(worry.Title)}</text><text>{SecurityElement.Escape(worry.Detail)}</text></binding></visual><audio silent=\"true\"/></toast>");
+        xml.LoadXml($"<toast launch=\"{LinkScheme}:overview\" activationType=\"protocol\"><visual><binding template=\"ToastGeneric\"><text>{SecurityElement.Escape(worry.Title)}</text><text>{SecurityElement.Escape(worry.Detail)}</text></binding></visual><audio silent=\"true\"/></toast>");
         ToastNotificationManager.CreateToastNotifier(AppId).Show(new ToastNotification(xml));
     }
 }

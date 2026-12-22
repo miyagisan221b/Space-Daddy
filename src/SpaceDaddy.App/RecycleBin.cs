@@ -82,13 +82,26 @@ public static class RecycleBin
         return path.Length == 0 ? null : path;
     }
 
+    /// <summary>Other programs use the bin too, so a note can vanish or be in use just as we get to it. Then it can't be offered for Undo, but the rest can.</summary>
+    internal static string? ReadNoteAt(string file)
+    {
+        try
+        {
+            return ReadNote(File.ReadAllBytes(file));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private static List<Binned> AddedSince(string root, DateTime started)
     {
         if (WindowsIdentity.GetCurrent().User?.Value is not { } me) return [];
         var bin = new DirectoryInfo(Path.Combine(root, "$Recycle.Bin", me));
         if (!bin.Exists) return [];
         return [.. bin.EnumerateFiles("$I*").Where(n => n.LastWriteTimeUtc >= started).OrderByDescending(n => n.LastWriteTimeUtc)
-            .Select(n => ReadNote(File.ReadAllBytes(n.FullName)) is { } path ? new Binned(path, Path.Combine(bin.FullName, "$R" + n.Name[2..]), n.FullName) : null)
+            .Select(n => ReadNoteAt(n.FullName) is { } path ? new Binned(path, Path.Combine(bin.FullName, "$R" + n.Name[2..]), n.FullName) : null)
             .OfType<Binned>().DistinctBy(b => b.Path, StringComparer.OrdinalIgnoreCase)];
     }
 

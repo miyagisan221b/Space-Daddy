@@ -10,7 +10,7 @@
     </UserControl.Resources>
     <StackPanel>
         <TextBlock x:Name="Heading" FontSize="24" FontWeight="SemiBold" />
-        <TextBlock Text="Old folders get offered on Tidy. Nothing moves until you say so." TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+        <TextBlock Text="Old things get offered on Tidy. Nothing moves until you say so." TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
 
         <TextBlock Text="Look in" Style="{StaticResource Label}" />
         <DockPanel>
@@ -18,12 +18,14 @@
             <TextBox x:Name="FolderBox" TextChanged="OnFolder" AutomationProperties.Name="Folder to look in" />
         </DockPanel>
 
-        <TextBlock Text="Which folders in there" Style="{StaticResource Label}" />
+        <TextBlock Text="Which ones in there" Style="{StaticResource Label}" />
         <RadioButton x:Name="AllChoice" GroupName="Which" Content="All of them" IsChecked="True" Checked="OnChanged" />
         <DockPanel Margin="0,4,0,0">
             <RadioButton x:Name="SomeChoice" GroupName="Which" Content="Only ones named" Checked="OnChanged" VerticalAlignment="Center" Margin="0,0,10,0" />
             <TextBox x:Name="MatchBox" TextChanged="OnMatch" ToolTip="A star stands for anything, so *Frames finds every name ending in Frames" AutomationProperties.Name="Name to match. A star stands for anything" />
         </DockPanel>
+
+        <CheckBox x:Name="FilesBox" Content="Loose files too, not just folders" Click="OnChanged" Margin="0,10,0,0" />
 
         <TextBlock Text="Keep them for" Style="{StaticResource Label}" />
         <StackPanel Orientation="Horizontal">
@@ -32,7 +34,7 @@
         </StackPanel>
 
         <TextBlock Text="Never offer these" Style="{StaticResource Label}" />
-        <TextBox x:Name="KeepBox" AcceptsReturn="True" MinLines="2" MaxLines="4" VerticalScrollBarVisibility="Auto" TextChanged="OnChanged" ToolTip="One folder name on each line. You can leave this empty" AutomationProperties.Name="Names never to offer, one on each line" />
+        <TextBox x:Name="KeepBox" AcceptsReturn="True" MinLines="2" MaxLines="4" VerticalScrollBarVisibility="Auto" TextChanged="OnChanged" ToolTip="One name on each line. You can leave this empty" AutomationProperties.Name="Names never to offer, one on each line" />
 
         <TextBlock Text="Call this rule" Style="{StaticResource Label}" />
         <TextBox x:Name="NameBox" TextChanged="OnName" AutomationProperties.Name="Name of this rule" />

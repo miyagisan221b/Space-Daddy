@@ -30,6 +30,7 @@ public partial class RuleEditor : UserControl
         SomeChoice.IsChecked = match != KeepRule.Everything;
         MatchBox.Text = match == KeepRule.Everything ? "" : match;
         DaysBox.Text = $"{rule?.KeepDays ?? UsualKeep}";
+        FilesBox.IsChecked = rule?.LooseFiles == true;
         KeepBox.Text = string.Join(Environment.NewLine, rule?.AlwaysKeep ?? []);
         NameBox.Text = _named ? rule?.Name : SuggestedName;
         _filling = false;
@@ -40,7 +41,7 @@ public partial class RuleEditor : UserControl
     public event Action<KeepRule?>? Done;
 
     public KeepRule Rule => new(NameBox.Text.Trim(), Folder, AllChoice.IsChecked == true ? KeepRule.Everything : MatchBox.Text.Trim(),
-        int.TryParse(DaysBox.Text, out var days) ? days : 0, KeepBox.Text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+        int.TryParse(DaysBox.Text, out var days) ? days : 0, KeepBox.Text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), FilesBox.IsChecked == true);
 
     public string? Problem => Rule.Problem() ?? (Rule.Name.Length == 0 ? "Give the rule a name." : _taken.Contains(Rule.Name) ? "You already have a rule with that name." : null);
 
@@ -67,7 +68,7 @@ public partial class RuleEditor : UserControl
             await Task.Delay(TypingPause, looking.Token);
             var isThere = await Task.Run(() => Directory.Exists(rule.Folder), looking.Token);
             var found = await Task.Run(() => RuleFinder.Find([rule], DateTime.Now, looking.Token), looking.Token);
-            if (!looking.IsCancellationRequested) PreviewText.Text = isThere ? Describe(found) : "That folder isn't there right now. You can still save the rule, and it will wait.";
+            if (!looking.IsCancellationRequested) PreviewText.Text = isThere ? Describe(found, rule.LooseFiles) : "That folder isn't there right now. You can still save the rule, and it will wait.";
         }
         catch (OperationCanceledException)
         {
@@ -75,12 +76,12 @@ public partial class RuleEditor : UserControl
         }
     }
 
-    public static string Describe(IReadOnlyList<Clearable> found)
+    public static string Describe(IReadOnlyList<Clearable> found, bool hasFiles)
     {
-        if (found.Count == 0) return "Right now nothing in there is old enough. It only looks at whole folders, not loose files.";
+        if (found.Count == 0) return $"Right now nothing in there is old enough.{(hasFiles ? "" : " Loose files are left alone.")}";
         var names = string.Join(", ", found.Take(NamesToShow).Select(f => Path.GetFileName(f.Path)));
         var more = found.Count > NamesToShow ? $" and {found.Count - NamesToShow} more" : "";
-        return $"Right now it would offer {(found.Count == 1 ? "1 folder" : $"{found.Count} folders")}, {Words.Size(found.Sum(f => f.Bytes))}: {names}{more}.";
+        return $"Right now it would offer {Words.Count(found)}, {Words.Size(found.Sum(f => f.Bytes))}: {names}{more}.";
     }
 
     private void Finish(KeepRule? rule)

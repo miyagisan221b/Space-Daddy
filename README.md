@@ -6,7 +6,7 @@ See what is filling your disks, what grew overnight, and what is safe to clear. 
 
 - **One look tells you where the space went.** Each folder is a constellation. A bigger star means more space.
 - **It opens on your last scan.** Only the first scan of a drive makes you wait.
-- **It remembers.** A nightly check notes folder sizes, so it can tell you what grew.
+- **It remembers.** A nightly check notes folder sizes, so it can tell you what grew and show your free space over time.
 - **It's careful.** Things go to the Recycle Bin, and never without you pressing a button.
 - **It's private.** Everything stays on your PC. The app never goes online.
 
@@ -30,12 +30,17 @@ The app isn't signed, so an antivirus may be suspicious of a fresh build.
   - **Constellations:** the star chart above. The glowing sun is what you've picked, or the biggest thing there if you haven't picked anything.
   - **Galaxy:** folders as worlds you fly through. A ring means you can go in.
   - **List:** folders at full width, with no picture.
-- **Overview:** how each drive is going, what grew, and one next step.
+  - **Beside the picture:** your folders, the biggest files, what grew, and the kinds of file taking up space.
+- **Overview:** one next step, how each drive is going, free space over time, and what grew in the last day, week or month.
 - **Tidy:** folders older than [your rules](#rules) allow, and the rules themselves.
+- **Settings:** which drives to watch, the nightly check, and when to warn you.
+
+To add a drive, press **+** next to your drives in Explore, or tick it in Settings.
 
 | Do this | To |
 |---|---|
 | Click | Pick something, then use the buttons at the bottom |
+| Ctrl+click or Shift+click, in the folder list | Pick several things and move them together |
 | Double-click | Go into a folder |
 | Scroll | Zoom. Keep going to enter a folder or leave it |
 | Drag | Move around |
@@ -47,8 +52,11 @@ The app isn't signed, so an antivirus may be suspicious of a fresh build.
 | Delete | Move the picked thing to the Recycle Bin. It asks first |
 | Ctrl+Z | Put it back, while the Undo message is showing |
 | F5 | Read this folder again |
+| Ctrl+1 to Ctrl+4 | Switch between Explore, Overview, Tidy and Settings |
 
 If animations are off in Windows, the app jumps instead of flying.
+
+It opens where you left off: same place on screen, same picture, same folder. Opening it twice brings up the window you already have.
 
 ![The same drive as a galaxy of worlds](docs/galaxy.png)
 
@@ -56,15 +64,17 @@ If animations are off in Windows, the app jumps instead of flying.
 
 Some folders are only useful for a while: recordings, logs, old builds. A rule says how long to keep them. There are no rules until you add one.
 
-- On **Tidy**, press **Add a rule**. Or right-click a folder in Explore and choose **Only keep recent folders in here**.
+- On **Tidy**, press **Add a rule**. Or right-click a folder in Explore and choose **Only keep recent things in here**.
 - Pick the folder, how many days to keep things, and any names it should never offer.
 - Before you save, it shows what the rule would offer right now.
 
-A rule looks at whole folders directly inside the one you pick. Loose files are left alone. A folder is only offered when nothing in it has been added or changed for that many days.
+A rule looks at what's directly inside the folder you pick. A folder is only offered when nothing in it has been added or changed for that many days.
+
+Loose files are left alone unless you tick **Loose files too**, which is handy for Downloads. Hidden files, and OneDrive files that are only online, are never offered.
 
 ### The settings file
 
-Rules and drives are kept in `%LOCALAPPDATA%\Space Daddy\settings.json`. You only need to edit it by hand to change which drives are shown. Restart the app afterwards.
+Everything you set is kept in `%LOCALAPPDATA%\Space Daddy\settings.json`. You never need to edit it by hand, but you can. Close the app first.
 
 ```json
 {
@@ -75,34 +85,43 @@ Rules and drives are kept in `%LOCALAPPDATA%\Space Daddy\settings.json`. You onl
       "Folder": "C:\\Projects\\Recordings",
       "Match": "*",
       "KeepDays": 14,
-      "AlwaysKeep": ["Best of"]
+      "AlwaysKeep": ["Best of"],
+      "LooseFiles": false
     }
-  ]
+  ],
+  "LowGB": 60,
+  "GrewGB": 20,
+  "Notify": true
 }
 ```
 
-Use two backslashes in paths. `Drives` is the list of drives to show and check. Drives of 8 TB or more are left out to begin with, because they're slow to read. Add them here if you want them.
+Use two backslashes in paths. Drives of 8 TB or more are left out to begin with, because they can be slow to read. Network drives aren't listed in the app, but you can add one here if it has a drive letter.
 
 ## What it will and won't do
 
-- **It only moves things when you say so.** Explore asks before each one. Tidy lists everything first, and the button moves whatever is ticked.
+- **It only moves things when you say so.** Explore asks first. Tidy lists everything first, and the button moves whatever is ticked.
 - **Moved things go to the Recycle Bin**, and a message offers to undo it. If something is too big for the bin, Windows warns you before deleting it for good.
 - **It never offers** the Windows folder, program folders, Windows' own system files at the top of a drive, or your whole user folder. That goes for rules too.
 - **It checks again** just before tidying. A folder that has been used since is left alone.
-- **The nightly check never changes your files.** It runs at 3:45 am, or when the PC is next on, but doesn't start on battery. It sends one notification at most: when a drive is getting full, or something grew by 20 GB or more. Turn it on or off on Overview.
+- **The nightly check never changes your files.** It runs at 3:45 am, or when the PC is next on, but doesn't start on battery. It sends one notification at most: when a drive is getting full, or something grew by 20 GB or more. Click it to open Overview. You can change all of this in Settings.
 
 ## Why the numbers may differ from other tools
 
 - Folders and files under 20 MB are counted in the total of the folder they're in, but not listed by name.
+- **Kinds** go by the end of each file's name, and are only counted when a whole drive is read.
 - "Hidden by Windows" is space the app can't read without admin rights.
 - A file with several hard links is counted once for each. This makes the pnpm store and parts of Windows look bigger than they are.
 - Links to other folders (junctions and symlinks) aren't followed.
 - OneDrive files that are online only count as zero.
 - A folder that is nearly all one subfolder (98% or more) is skipped, and you see what's inside it instead. Steam's `common` is the usual one.
 
+## If something goes wrong
+
+The app shows a message and keeps running where it can. The details go in `%LOCALAPPDATA%\Space Daddy\errors.log`, which Settings can open. It has folder names in it, so look before you share it.
+
 ## Uninstall
 
-Turn off the nightly check on Overview and close the app. Then, in PowerShell:
+Turn off the nightly check in Settings and close the app. Then, in PowerShell:
 
 ```powershell
 Remove-Item "$env:LOCALAPPDATA\Programs\Space Daddy" -Recurse
@@ -113,6 +132,7 @@ Remove-Item "$env:LOCALAPPDATA\Space Daddy" -Recurse
 
 # Only there if it has ever sent a notification
 Remove-Item "HKCU:\Software\Classes\AppUserModelId\D20.SpaceDaddy" -ErrorAction SilentlyContinue
+Remove-Item "HKCU:\Software\Classes\spacedaddy" -Recurse -ErrorAction SilentlyContinue
 ```
 
 ## Work on it

@@ -6,6 +6,7 @@
     <AssemblyName>SpaceDaddy</AssemblyName>
     <RootNamespace>SpaceDaddy.App</RootNamespace>
     <Product>Space Daddy</Product>
+    <Version>1.0.0</Version>
     <ApplicationIcon>SpaceDaddy.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

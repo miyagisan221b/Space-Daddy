@@ -19,6 +19,7 @@ public sealed record DriveChip(string Root, string Letter, string FreeText, doub
 public partial class MapView : UserControl
 {
     private const int LongestList = 200;
+    private const int NamesToAsk = 6;
     private const long HiddenWorthShowing = 1024L * 1024 * 1024;
     private const double PanelWidth = 372;
     private static readonly TimeSpan OneNight = TimeSpan.FromHours(20);
@@ -38,6 +39,11 @@ public partial class MapView : UserControl
     private Snapshot? _listed;
     private ObservableCollection<FolderRow> _rows = [];
     private Spot? _picked;
+    // Set when several are picked in the list: the ones that can be moved, and how many were picked in all.
+    private IReadOnlyList<Spot> _many = [];
+    private int _manyPicked;
+    private ILookup<string, Spot> _filesByKind = Array.Empty<Spot>().ToLookup(s => "");
+    private IReadOnlyList<DriveChoice> _spareDrives = [];
     private bool _syncing;
 
     public MapView()
@@ -62,7 +68,15 @@ public partial class MapView : UserControl
     /// <summary>Runs a scan with the window's progress bar, given how many files to expect, or 0 if nobody knows. Null when stopped, or when another scan is running.</summary>
     public Func<string, long, Func<IProgress<ScanProgress>, CancellationToken, Task<Snapshot?>>, Task<Snapshot?>> RunScan { get; set; } = (_, _, _) => Task.FromResult<Snapshot?>(null);
 
+    /// <summary>Asks before something goes to the Recycle Bin.</summary>
+    public Func<Question, Task<bool>> Ask { get; set; } = _ => Task.FromResult(false);
+
     public event Action? Changed;
+
+    /// <summary>A drive was picked from the Add a drive menu.</summary>
+    public event Action<string>? DriveWanted;
+
+    public event Action? SettingsWanted;
 
     /// <summary>Something went to the Recycle Bin: its name, its size, and what can be put back.</summary>
     public event Action<string, long, IReadOnlyList<Binned>>? Moved;
@@ -74,20 +88,55 @@ public partial class MapView : UserControl
 
     private ISkyMap Map => GalaxyChoice.IsChecked == true ? Galaxy : Chart;
 
-    private bool IsTree => FolderList.IsChecked == true && Search.Text.Trim().Length == 0;
+    private bool IsTree => FolderList.IsChecked == true && !IsSearch;
+
+    private bool IsKinds => KindList.IsChecked == true && !IsSearch;
+
+    private bool IsSearch => Search.Text.Trim().Length > 0;
+
+    private bool IsMany => _manyPicked > 1;
+
+    private IReadOnlyList<Spot> Movable => IsMany ? _many : _picked is { Path: not null, IsProtected: false } one ? [one] : [];
 
     private string? Root => _here is null ? null : Path.GetPathRoot(_here.Path);
 
-    /// <summary>Starts reading the first drive's saved check before there is a window to show it in.</summary>
-    public static void ReadEarly() => _early = Task.Run(() => File.Exists(Settings.File) && Settings.Load().ReadyDrives().FirstOrDefault() is { } first ? Read(first.Name) : null);
+    public string? CurrentFolder => _here?.Path;
 
-    private static Drive? Read(string root) => Settings.Snapshots.Load(root, 1).FirstOrDefault() is { } saved ? new(saved, saved.ToTree()) : null;
+    /// <summary>Which picture is showing: Chart, Galaxy or List.</summary>
+    public string CurrentView
+    {
+        get => ListChoice.IsChecked == true ? "List" : GalaxyChoice.IsChecked == true ? "Galaxy" : "Chart";
+        set => (value switch { "List" => ListChoice, "Galaxy" => GalaxyChoice, _ => ChartChoice }).IsChecked = true;
+    }
 
-    public async Task StartAsync(IEnumerable<string> roots)
+    /// <summary>Starts reading the saved check that will show first, before there is a window to show it in.</summary>
+    public static void ReadEarly() => _early = Task.Run(() => File.Exists(Settings.File) && FirstToShow([.. Settings.Load().ReadyDrives().Select(d => d.Name)], Place.Load()?.Folder) is { } first ? Read(Path.GetPathRoot(first) ?? first) : null);
+
+    private static Drive? Read(string root) => Settings.Snapshots.Newest(root) is { } saved ? new(saved, saved.ToTree()) : null;
+
+    /// <summary>Where you left off, if that drive is still here. Otherwise the first drive.</summary>
+    internal static string? FirstToShow(IReadOnlyList<string> roots, string? lastFolder) =>
+        lastFolder is not null && roots.Contains(Path.GetPathRoot(lastFolder), StringComparer.OrdinalIgnoreCase) ? lastFolder : roots.FirstOrDefault();
+
+    public async Task StartAsync(IEnumerable<string> roots, string? lastFolder = null)
     {
         _roots = [.. roots];
         ShowChips();
-        if (_roots.Length > 0) await GoToAsync(_roots[0]);
+        if (FirstToShow(_roots, lastFolder) is { } first) await GoToAsync(first);
+    }
+
+    /// <summary>Drives were added, removed, plugged in or pulled out.</summary>
+    public async Task UseDrivesAsync(IReadOnlyList<string> roots, IReadOnlyList<DriveChoice> spare)
+    {
+        _spareDrives = spare;
+        AddDriveButton.Visibility = spare.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (roots.SequenceEqual(_roots, StringComparer.OrdinalIgnoreCase)) return;
+        _roots = [.. roots];
+        ShowChips();
+        if (Root is null || _roots.Length == 0 || _roots.Contains(Root, StringComparer.OrdinalIgnoreCase)) return;
+        _back.Clear();
+        _forward.Clear();
+        await GoToAsync(_roots[0]);
     }
 
     /// <summary>A newer check of a whole drive, from anywhere in the app.</summary>
@@ -192,7 +241,7 @@ public partial class MapView : UserControl
 
         _listed = drive.Check;
         string? note = null;
-        List<Spot> spots;
+        List<Spot> spots = [];
         if (words.Length > 0)
         {
             var folders = drive.Tree.Everything().Where(f => f.Parent is not null && Matches(f.Name)).Select(f => Spot.For(f, drive.Tree.TotalBytes));
@@ -209,12 +258,13 @@ public partial class MapView : UserControl
         {
             (spots, note) = Grew(drive);
         }
-        else
+        else if (IsKinds)
         {
-            spots = [];
+            _filesByKind = drive.Tree.Everything().SelectMany(f => f.BigFiles.Select(b => Spot.For(f, b, drive.Tree.TotalBytes))).OrderByDescending(s => s.Bytes).ToLookup(s => Kinds.Of(s.Name));
+            note = drive.Check.Kinds is null ? "Rescan the drive once to see this." : $"On all of {Words.Letter(Root)} when it was last read. Open one to see its biggest files.";
         }
 
-        _rows = IsTree ? new(TreeRows(drive.Tree, 0).Concat(Hidden(drive.Check))) : new(spots.Select(s => new FolderRow(s)));
+        _rows = new(IsTree ? TreeRows(drive.Tree, 0).Concat(Hidden(drive.Check)) : IsKinds ? KindRows(drive.Check) : spots.Select(s => new FolderRow(s)));
         _syncing = true;
         List.ItemsSource = _rows;
         _syncing = false;
@@ -232,6 +282,20 @@ public partial class MapView : UserControl
         return isOpen && inside is not null ? TreeRows(inside, depth + 1).Prepend(row) : [row];
     });
 
+    private IEnumerable<FolderRow> KindRows(Snapshot check)
+    {
+        var kinds = check.Kinds ?? [];
+        var total = kinds.Values.Sum();
+        return kinds.Where(k => k.Value > 0).OrderBy(k => k.Key == Kinds.Other).ThenByDescending(k => k.Value).SelectMany(k =>
+        {
+            var row = new FolderRow(Spot.For(k.Key, k.Value, total), 0, _filesByKind.Contains(k.Key), _filesByKind.Contains(k.Key) && _openFolders.Contains(k.Key));
+            return row.IsOpen ? Inner(row).Prepend(row) : [row];
+        });
+    }
+
+    private IEnumerable<FolderRow> Inner(FolderRow row) => row.Spot.Kind is { } kind ? _filesByKind[kind].Take(LongestList).Select(s => new FolderRow(s, row.Depth + 1))
+        : row.Spot.Folder is { } folder ? TreeRows(folder, row.Depth + 1) : [];
+
     private static IEnumerable<FolderRow> Hidden(Snapshot check)
     {
         var hidden = check.TotalBytes - check.FreeBytes - check.Folders.GetValueOrDefault(check.Drive);
@@ -241,15 +305,15 @@ public partial class MapView : UserControl
     private void Toggle(FolderRow row)
     {
         var at = _rows.IndexOf(row);
-        if (at < 0 || !row.CanOpen || row.Spot.Folder is not { } folder) return;
+        if (at < 0 || !row.CanOpen || (row.Spot.Kind ?? row.Spot.Folder?.Path) is not { } key) return;
         row.IsOpen = !row.IsOpen;
         if (row.IsOpen)
         {
-            _openFolders.Add(folder.Path);
-            foreach (var inside in TreeRows(folder, row.Depth + 1)) _rows.Insert(++at, inside);
+            _openFolders.Add(key);
+            foreach (var inside in Inner(row).ToList()) _rows.Insert(++at, inside);
             return;
         }
-        _openFolders.Remove(folder.Path);
+        _openFolders.Remove(key);
         while (at + 1 < _rows.Count && _rows[at + 1].Depth > row.Depth) _rows.RemoveAt(at + 1);
     }
 
@@ -272,6 +336,8 @@ public partial class MapView : UserControl
     private void Select(FolderRow? row)
     {
         _syncing = true;
+        // Otherwise the others stay picked when this one already was.
+        if (List.SelectedItems.Count > 1) List.UnselectAll();
         List.SelectedItem = row;
         if (row is not null) List.ScrollIntoView(row);
         _syncing = false;
@@ -279,12 +345,9 @@ public partial class MapView : UserControl
 
     private static (List<Spot> Spots, string Note) Grew(Drive drive)
     {
-        var history = Settings.Snapshots.Load(drive.Check.Drive);
-        if (history.Count < 2) return ([], "This needs two checks to compare. Come back tomorrow.");
+        if (Settings.Snapshots.Before(drive.Check.Drive, OneNight) is not { } before) return ([], "This needs two checks to compare. Come back tomorrow.");
 
-        var latest = history[^1];
-        var before = history.LastOrDefault(s => latest.TakenAt - s.TakenAt >= OneNight) ?? history[0];
-        var grew = Growth.Grew(before, latest).Select(c =>
+        var grew = Growth.Grew(before, drive.Check).Select(c =>
         {
             var node = drive.Tree.Nearest(c.Path);
             return Spot.For(node, drive.Tree.TotalBytes) with { SizeText = $"+{Words.Size(c.Bytes)}" };
@@ -297,14 +360,18 @@ public partial class MapView : UserControl
     private void Pick(Spot? spot)
     {
         _picked = spot;
+        _many = [];
+        _manyPicked = 0;
         Map.Pick(spot?.Path);
         Describe(spot);
+        var inList = List.SelectedItems.Count == 1 ? (List.SelectedItem as FolderRow)?.Spot : null;
         if (spot?.Path is not { } path)
         {
-            Select(null);
+            // Totals like "Smaller things" are only in the list, so leave them picked there.
+            if (spot is null || spot != inList) Select(null);
             return;
         }
-        if ((List.SelectedItem as FolderRow)?.Spot.Path == path) return;
+        if (inList?.Path == path) return;
         if (IsTree && (spot.Folder?.Above ?? spot.Owner?.Outer) is { Above: not null } above)
         {
             Reveal(above);
@@ -313,35 +380,73 @@ public partial class MapView : UserControl
         Select(_rows.FirstOrDefault(r => r.Spot.Path == path));
     }
 
+    /// <summary>Several things picked in the list. They're only for moving, so the map stays put.</summary>
+    private void PickMany(IReadOnlyList<Spot> spots)
+    {
+        _picked = null;
+        _manyPicked = spots.Count;
+        _many = Spot.Outermost(spots.Where(s => !s.IsProtected));
+        Map.Pick(null);
+        Describe(null);
+    }
+
+    private void DescribeMany()
+    {
+        var kept = _manyPicked - _many.Count;
+        PickedName.Text = _many.Count == 0 ? $"{_manyPicked} picked" : $"{_many.Count} picked  {Words.Size(_many.Sum(s => s.Bytes))}";
+        PickedPath.Text = _many.Count == 0 ? "Windows or your programs need these."
+            : kept == 0 ? "Move them together, or click one to go back to just that."
+            : $"Leaves out {kept} more: needed by Windows or your programs, or inside something else you picked.";
+        ShowButtons();
+    }
+
     private void Describe(Spot? spot)
     {
+        if (IsMany && spot is null)
+        {
+            DescribeMany();
+            return;
+        }
         PickedName.Text = spot is not null ? $"{spot.Name}  {Words.Size(spot.Bytes)}"
             : _here is null ? "" : $"{(_here.Parent is null ? Words.Letter(_here.Name) : _here.Name)}  {Words.Size(_here.TotalBytes)}";
-        PickedPath.Text = spot is null ? _here is null || Root is null || !_drives.TryGetValue(Root, out var drive) ? "" : $"Checked {Words.When(drive.Check.TakenAt)}. {(ListChoice.IsChecked == true ? "Open folders with the arrows." : $"Bigger {(Map == Chart ? "star" : "world")}, more space. Scroll to zoom, drag to move, double-click to go in.")}"
-            : spot.Path ?? "Too small to list one by one";
+        PickedPath.Text = spot is null ? _here is null || Root is null || !_drives.TryGetValue(Root, out var drive) ? "" : $"Checked {Words.When(drive.Check.TakenAt)}. {(ListChoice.IsChecked == true ? "Open folders with the arrows. Hold Ctrl to pick several." : $"Bigger {(Map == Chart ? "star" : "world")}, more space. Scroll to zoom, drag to move, double-click to go in.")}"
+            : spot.Path ?? (spot.Where.Length > 0 ? spot.Where : "Too small to list one by one");
+        ShowButtons();
+    }
 
-        var hasPath = _picked?.Path is not null;
+    private void ShowButtons()
+    {
         GoInButton.IsEnabled = _picked?.Folder is { HasInside: true };
-        ExplorerButton.IsEnabled = hasPath;
-        BinButton.IsEnabled = hasPath && _picked is { IsProtected: false };
-        BinButton.ToolTip = hasPath && !BinButton.IsEnabled ? "Windows or your programs need this" : null;
+        ExplorerButton.IsEnabled = _picked?.Path is not null;
+        BinButton.IsEnabled = Movable.Count > 0;
+        BinButton.ToolTip = !BinButton.IsEnabled && (IsMany || _picked?.Path is not null) ? "Windows or your programs need this" : null;
     }
 
     private static void ShowInExplorer(Spot spot) => Process.Start("explorer.exe", spot.File is not null ? $"/select,\"{spot.Path}\"" : $"\"{spot.Path}\"");
 
-    private void MoveToBin(Spot spot)
+    internal async Task MoveToBinAsync()
     {
-        if (spot.Path is not { } path || spot.IsProtected || Window.GetWindow(this) is not { } window) return;
-        if (MessageBox.Show(window, $"Move {spot.Name} ({Words.Size(spot.Bytes)}) to the Recycle Bin?\n\n{path}\n\nYou can put it back until you empty the bin.", "Space Daddy", MessageBoxButton.OKCancel, MessageBoxImage.None, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        var chosen = Movable;
+        if (chosen.Count == 0 || !await Ask(AskToMove(chosen))) return;
 
-        var binned = RecycleBin.Send(new WindowInteropHelper(window).Handle, [path]);
-        if (RecycleBin.Exists(path))
+        var window = Window.GetWindow(this);
+        var binned = RecycleBin.Send(window is null ? 0 : new WindowInteropHelper(window).Handle, [.. chosen.Select(s => s.Path).OfType<string>()]);
+        var gone = chosen.Where(s => s.Path is { } path && !RecycleBin.Exists(path)).ToList();
+        if (gone.Count > 0)
         {
-            PickedPath.Text = "Some of it is still there. A program may be using it. Rescan to see what's left.";
-            return;
+            TakeOut(gone.Select(s => s.Path).OfType<string>());
+            Moved?.Invoke(gone.Count == 1 ? gone[0].Name : $"{gone.Count} things", gone.Sum(s => s.Bytes), binned);
         }
-        TakeOut([path]);
-        Moved?.Invoke(spot.Name, spot.Bytes, binned);
+        if (gone.Count < chosen.Count) PickedPath.Text = "Some of it is still there. A program may be using it. Rescan to see what's left.";
+    }
+
+    internal static Question AskToMove(IReadOnlyList<Spot> chosen)
+    {
+        const string later = "You can put it back until you empty the bin.";
+        if (chosen is [var one]) return new($"Move {one.Name} to the Recycle Bin?", $"{Words.Size(one.Bytes)} in {Path.GetDirectoryName(one.Path)}\n\n{later}", "Move it");
+        var names = string.Join("\n", chosen.OrderByDescending(s => s.Bytes).Take(NamesToAsk).Select(s => $"{s.Name}  ({Words.Size(s.Bytes)})"));
+        var more = chosen.Count > NamesToAsk ? $"\nand {chosen.Count - NamesToAsk} more" : "";
+        return new($"Move {chosen.Count} things ({Words.Size(chosen.Sum(s => s.Bytes))}) to the Recycle Bin?", $"{names}{more}\n\n{later.Replace("it back", "them back")}", "Move them");
     }
 
     /// <summary>These have left the disk, so take them off the map without a new scan.</summary>
@@ -392,9 +497,9 @@ public partial class MapView : UserControl
         foreach (var root in roots)
         {
             var drive = _drives[root];
-            var check = Snapshot.From(drive.Tree, drive.Check.TotalBytes, drive.Check.FreeBytes, drive.Check.TakenAt) with { FileCount = drive.Check.FileCount };
+            var check = Snapshot.From(drive.Tree, drive.Check.TotalBytes, drive.Check.FreeBytes, drive.Check.TakenAt) with { FileCount = drive.Check.FileCount, Kinds = drive.Check.Kinds };
             _drives[root] = drive with { Check = check };
-            Settings.Snapshots.Save(check);
+            Settings.TrySave(check);
         }
         Chart.Forget();
         Galaxy.Forget();
@@ -429,7 +534,7 @@ public partial class MapView : UserControl
     private void OnDriveChip(object sender, RoutedEventArgs e)
     {
         // Drawing the chip for the current drive ticks it too.
-        if (((FrameworkElement)sender).DataContext is DriveChip { IsHere: false } chip) _ = GoToAsync(chip.Root);
+        if (((FrameworkElement)sender).DataContext is DriveChip { IsHere: false } chip) GoToAsync(chip.Root).Go();
     }
 
     private void OnCrumb(object sender, RoutedEventArgs e) => Visit((FolderNode)((FrameworkElement)sender).DataContext);
@@ -477,7 +582,17 @@ public partial class MapView : UserControl
 
     private void OnListPicked(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncing || List.SelectedItem is not FolderRow { Spot: var spot }) return;
+        if (_syncing) return;
+        if (List.SelectedItems.Count > 1)
+        {
+            PickMany([.. List.SelectedItems.OfType<FolderRow>().Select(r => r.Spot)]);
+            return;
+        }
+        if (List.SelectedItem is not FolderRow { Spot: var spot })
+        {
+            Pick(null);
+            return;
+        }
         // Bring the galaxy to wherever this lives, so the two never disagree.
         if ((spot.Folder?.Above ?? spot.Owner?.Outer) is { } home && home != _here) Visit(home, spot);
         else Pick(spot);
@@ -486,7 +601,7 @@ public partial class MapView : UserControl
     private void OnListOpened(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left || List.SelectedItem is not FolderRow row || e.OriginalSource is DependencyObject from && IsInButton(from)) return;
-        if (ListChoice.IsChecked == true && row.CanOpen) Toggle(row);
+        if (row.CanOpen && (ListChoice.IsChecked == true || row.Spot.Kind is not null)) Toggle(row);
         else Open(row.Spot);
     }
 
@@ -499,7 +614,7 @@ public partial class MapView : UserControl
     // Left and right close and open folders, the way they do in Explorer.
     private bool StepTree(Key key)
     {
-        if (!List.IsKeyboardFocusWithin || List.SelectedItem is not FolderRow row || !IsTree) return false;
+        if (!List.IsKeyboardFocusWithin || List.SelectedItem is not FolderRow row || !(IsTree || IsKinds)) return false;
         var at = _rows.IndexOf(row);
         if (key == Key.Right && row is { CanOpen: true, IsOpen: false } || key == Key.Left && row.IsOpen) Toggle(row);
         else if (key == Key.Right && row.IsOpen && at + 1 < _rows.Count) Focus(_rows[at + 1]);
@@ -527,7 +642,8 @@ public partial class MapView : UserControl
 
     private void OnCopy(object sender, RoutedEventArgs e)
     {
-        if (_picked?.Path is { } path) Clipboard.SetText(path);
+        var paths = (IsMany ? _many : _picked is null ? [] : [_picked]).Select(s => s.Path).OfType<string>().ToList();
+        if (paths.Count > 0) Clipboard.SetText(string.Join(Environment.NewLine, paths));
     }
 
     // A folder that only wraps another is skipped on screen, so the rule skips it too.
@@ -535,7 +651,8 @@ public partial class MapView : UserControl
 
     private void OnActions(object sender, RoutedEventArgs e)
     {
-        foreach (var item in ((ContextMenu)sender).Items.OfType<MenuItem>().Where(i => i.Tag is "Rule")) item.IsEnabled = RuleFolder is not null;
+        foreach (var item in ((ContextMenu)sender).Items.OfType<MenuItem>())
+            item.IsEnabled = item.Tag switch { "Rule" => RuleFolder is not null, "GoIn" => GoInButton.IsEnabled, "Explorer" => ExplorerButton.IsEnabled, "Bin" => BinButton.IsEnabled, _ => true };
     }
 
     private void OnRule(object sender, RoutedEventArgs e)
@@ -543,9 +660,22 @@ public partial class MapView : UserControl
         if (RuleFolder is { } folder) RuleWanted?.Invoke(folder);
     }
 
-    private void OnBin(object sender, RoutedEventArgs e)
+    private void OnBin(object sender, RoutedEventArgs e) => MoveToBinAsync().Go();
+
+    private void OnAddDrive(object sender, RoutedEventArgs e)
     {
-        if (_picked is not null) MoveToBin(_picked);
+        var menu = new ContextMenu { PlacementTarget = AddDriveButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var drive in _spareDrives)
+        {
+            var item = new MenuItem { Header = drive.Title, InputGestureText = Words.Size(drive.Bytes) };
+            item.Click += (_, _) => DriveWanted?.Invoke(drive.Root);
+            menu.Items.Add(item);
+        }
+        var settings = new MenuItem { Header = "All drives" };
+        settings.Click += (_, _) => SettingsWanted?.Invoke();
+        menu.Items.Add(new Separator());
+        menu.Items.Add(settings);
+        menu.IsOpen = true;
     }
 
     private void OnBack(object sender, RoutedEventArgs e) => Step(_back, _forward);
@@ -554,7 +684,7 @@ public partial class MapView : UserControl
 
     private void OnUp(object sender, RoutedEventArgs e) => GoUp();
 
-    private void OnRescan(object sender, RoutedEventArgs e) => _ = RescanAsync();
+    private void OnRescan(object sender, RoutedEventArgs e) => RescanAsync().Go();
 
     protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
     {
@@ -569,13 +699,17 @@ public partial class MapView : UserControl
         if (modifiers == ModifierKeys.Alt && key == Key.Left) Step(_back, _forward);
         else if (modifiers == ModifierKeys.Alt && key == Key.Right) Step(_forward, _back);
         else if (modifiers == ModifierKeys.Control && key == Key.F) Search.Focus();
-        else if (key == Key.F5) _ = RescanAsync();
+        else if (key == Key.F5) RescanAsync().Go();
         else if (key == Key.Escape && Search.Text.Length > 0) Search.Clear();
         else if (Search.IsKeyboardFocused || modifiers != ModifierKeys.None) return false;
         else if (key is Key.Left or Key.Right) return StepTree(key);
         else if (key == Key.Back) GoUp();
-        else if (key == Key.Enter && _picked is not null && List.IsKeyboardFocusWithin) Open(_picked);
-        else if (key == Key.Delete && _picked is not null) MoveToBin(_picked);
+        else if (key == Key.Enter && _picked is not null && List.IsKeyboardFocusWithin)
+        {
+            if (_picked.Kind is not null && List.SelectedItem is FolderRow kind) Toggle(kind);
+            else Open(_picked);
+        }
+        else if (key == Key.Delete && Movable.Count > 0) MoveToBinAsync().Go();
         else return false;
         return true;
     }

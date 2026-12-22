@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -15,7 +16,10 @@ public partial class MainWindow : Window
 {
     private const int FirstFewGrowths = 3;
     private const long WorthMentioning = 1024L * 1024 * 1024;
+    // A little short of the full time, because checks don't start on the dot.
     private static readonly TimeSpan OneNight = TimeSpan.FromHours(20);
+    private static readonly TimeSpan OneWeek = TimeSpan.FromDays(7) - TimeSpan.FromHours(4);
+    private static readonly TimeSpan OneMonth = TimeSpan.FromDays(30) - TimeSpan.FromHours(4);
 
     private Settings _settings = new([], []);
     private List<GrowthRow> _grew = [];
@@ -24,19 +28,38 @@ public partial class MainWindow : Window
     private Func<Task>? _noticeAction;
     private readonly DispatcherTimer _noticeTime = new() { Interval = TimeSpan.FromSeconds(8) };
     private CancellationTokenSource? _busy;
-    private bool _showingNight;
+    private IReadOnlyList<DriveState> _drives = [];
+    private List<DriveChoice>? _known;
+    private string? _historyDrive;
+    private int _refreshes;
+    private bool _hasStarted;
 
     public MainWindow()
     {
         InitializeComponent();
+        if (Place.Load() is { } place) OpenAt(place);
         MapPage.RunScan = RunScanAsync;
+        MapPage.Ask = AskAsync;
+        MapPage.DriveWanted += drive => AddDriveAsync(drive).Go();
+        MapPage.SettingsWanted += () => SettingsTab.IsChecked = true;
+        SettingsView.Change = ChangeAsync;
+        SettingsView.Said += (text, button, action) => Say(text, button, action);
+        SettingsView.DriveAdded += drive => OnDriveAddedAsync(drive).Go();
+        SettingsView.DriveRemoved += () => RefreshDrivesAsync().Go();
+        SettingsView.WarningsChanged += () => RefreshOverviewAsync().Go();
+        SettingsView.FileWanted += Launch;
         MapPage.Rushing += Stars.Rush;
-        MapPage.Changed += () => _ = RefreshOverviewAsync();
+        MapPage.Changed += () => RefreshOverviewAsync().Go();
         MapPage.Moved += (name, bytes, binned) => SayMoved($"{name} ({Words.Size(bytes)})", binned);
         MapPage.RuleWanted += OnRuleWanted;
         _noticeTime.Tick += (_, _) => HideNotice();
         Loaded += async (_, _) => await StartAsync();
-        Activated += (_, _) => ShowBin();
+        Activated += (_, _) =>
+        {
+            ShowBin();
+            // A drive may have been plugged in or pulled out since.
+            if (_hasStarted) RefreshDrivesAsync(onlyIfChanged: true).Go();
+        };
     }
 
     private nint Handle => new WindowInteropHelper(this).Handle;
@@ -58,31 +81,96 @@ public partial class MainWindow : Window
         if (Settings.Snapshots.IsEmpty && _settings.ReadyDrives().FirstOrDefault() is { } first)
         {
             var wantsNightly = await WelcomeAsync(Words.Letter(first.Name));
-            if (wantsNightly && !await NightWatch.TurnOnAsync()) Say("Windows wouldn't turn on the nightly check. You can try again on Overview.");
+            if (wantsNightly && !await NightWatch.TurnOnAsync()) Say("Windows wouldn't turn on the nightly check. You can try again in Settings.");
         }
-        await MapPage.StartAsync(_settings.ReadyDrives().Select(d => d.Name).ToList());
-        await RefreshOverviewAsync();
-        await ShowNightAsync();
+        var place = Place.Load();
+        MapPage.CurrentView = place?.View ?? "";
+        await MapPage.StartAsync(_settings.ReadyDrives().Select(d => d.Name).ToList(), place?.Folder);
+        _hasStarted = true;
+        await RefreshDrivesAsync();
         await FindTidyAsync();
+    }
+
+    private void OpenAt(Place place)
+    {
+        var spot = place.Within(new(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight));
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        (Left, Top, Width, Height) = (spot.Left, spot.Top, spot.Width, spot.Height);
+        if (place.IsFull) WindowState = WindowState.Maximized;
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || RestoreBounds.IsEmpty) return;
+        // Closed before anything showed, so what was there last time is still the best guess.
+        var folder = MapPage.CurrentFolder ?? Place.Load()?.Folder;
+        new Place(RestoreBounds.Left, RestoreBounds.Top, RestoreBounds.Width, RestoreBounds.Height, WindowState == WindowState.Maximized, MapPage.CurrentView, folder).Save();
+    }
+
+    /// <summary>Someone opened the app again, or clicked its notification.</summary>
+    public void ComeForward(bool toOverview)
+    {
+        if (WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(this);
+        Activate();
+        if (toOverview) OverviewTab.IsChecked = true;
+    }
+
+    // ---- Drives ----
+
+    private async Task RefreshDrivesAsync(bool onlyIfChanged = false)
+    {
+        var settings = _settings;
+        var (all, ready) = await Task.Run(() => (Drives.All(settings.Drives), settings.ReadyDrives().Select(d => d.Name).ToList()));
+        if (onlyIfChanged && _known is not null && all.SequenceEqual(_known)) return;
+        _known = all;
+        SettingsView.Show(_settings, all);
+        await MapPage.UseDrivesAsync(ready, [.. all.Where(d => !d.IsOn)]);
+        await RefreshOverviewAsync();
+    }
+
+    /// <summary>Starts watching a drive and shows it, which reads it if that's never been done.</summary>
+    public async Task AddDriveAsync(string root)
+    {
+        if (!await ChangeAsync(s => s.WithDrive(root, true))) return;
+        await RefreshDrivesAsync();
+        await ShowOnMapAsync(root);
+        await RefreshOverviewAsync();
+    }
+
+    private async Task OnDriveAddedAsync(string root)
+    {
+        await RefreshDrivesAsync();
+        Say($"{Words.Letter(root)} is on.", "Show me", () => ShowOnMapAsync(root));
     }
 
     // ---- Overview ----
 
-    private sealed record DriveState(DriveRow Row, Outlook Outlook, long FreeBytes, IReadOnlyList<Snapshot> History);
+    private sealed record DriveState(DriveRow Row, Outlook Outlook, long FreeBytes, IReadOnlyList<Reading> History, DateTimeOffset? ComparedWith, IReadOnlyList<Change> Grew);
 
     private async Task RefreshOverviewAsync()
     {
-        var drives = await Task.Run(() => _settings.ReadyDrives().Select(d =>
+        var turn = ++_refreshes;
+        var since = GrewMonth.IsChecked == true ? OneMonth : GrewWeek.IsChecked == true ? OneWeek : OneNight;
+        var settings = _settings;
+        var drives = await Task.Run(() => settings.ReadyDrives().Select(d =>
         {
-            var history = Settings.Snapshots.Load(d.Name);
-            var outlook = Forecast.For(d.TotalSize, d.TotalFreeSpace, DateTimeOffset.Now, history);
+            var history = Settings.Snapshots.Readings(d.Name);
+            var before = Settings.Snapshots.Before(d.Name, since);
+            var latest = before is null ? null : Settings.Snapshots.Newest(d.Name);
+            IReadOnlyList<Change> grew = before is null || latest is null ? [] : Growth.Grew(before, latest);
+            var outlook = Forecast.For(d.TotalSize, d.TotalFreeSpace, DateTimeOffset.Now, history, settings.LowGB);
             var row = new DriveRow(d.Name, Words.Letter(d.Name), $"{Words.Size(d.TotalFreeSpace)} free of {Words.Size(d.TotalSize)}",
                 100.0 * (d.TotalSize - d.TotalFreeSpace) / d.TotalSize, Words.Describe(outlook), Palette.For(outlook.Mood));
-            return new DriveState(row, outlook, d.TotalFreeSpace, history);
+            return new DriveState(row, outlook, d.TotalFreeSpace, history, before?.TakenAt, grew);
         }).ToList());
+        // Something newer was asked for while this was reading.
+        if (turn != _refreshes) return;
+        _drives = drives;
 
         DriveList.ItemsSource = drives.Select(d => d.Row).ToList();
         ShowHeadline(drives);
+        ShowHistory();
         ShowGrowth(drives);
         ShowNext(drives);
         ShowBin();
@@ -108,24 +196,36 @@ public partial class MainWindow : Window
 
     private void ShowGrowth(List<DriveState> drives)
     {
-        var since = DateTimeOffset.MaxValue;
-        _grew = [];
-        foreach (var drive in drives.Where(d => d.History.Count > 1))
-        {
-            var latest = drive.History[^1];
-            var before = drive.History.LastOrDefault(s => latest.TakenAt - s.TakenAt >= OneNight) ?? drive.History[0];
-            if (before.TakenAt < since) since = before.TakenAt;
-            _grew.AddRange(Growth.Grew(before, latest).Select(c => new GrowthRow(c, drive.Row.Name)));
-        }
-        _grew = [.. _grew.OrderByDescending(g => g.Change.Bytes)];
+        var compared = drives.Select(d => d.ComparedWith).OfType<DateTimeOffset>().ToList();
+        var since = compared.Count == 0 ? default : compared.Min();
+        _grew = [.. drives.SelectMany(d => d.Grew.Select(c => new GrowthRow(c, d.Row.Name))).OrderByDescending(g => g.Change.Bytes)];
 
-        GrewNote.Text = since == DateTimeOffset.MaxValue ? "This needs two checks to compare. Come back tomorrow."
+        GrewNote.Text = compared.Count == 0 ? "This needs two checks to compare. Come back tomorrow."
             : _grew.Count == 0 ? $"Nothing big since {Words.When(since)}."
             : $"Since {Words.When(since)}. Pick one to see it.";
         GrewList.ItemsSource = _grew.Take(FirstFewGrowths).ToList();
         GrewMore.Content = $"Show {_grew.Count - FirstFewGrowths} more";
         GrewMore.Visibility = _grew.Count > FirstFewGrowths ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    // Starts on the drive that needs you most, until you pick one.
+    private void ShowHistory()
+    {
+        var shown = _drives.FirstOrDefault(d => d.Row.Root == _historyDrive) ?? Worst([.. _drives]);
+        HistoryDrives.ItemsSource = _drives.Select(d => new HistoryChoice(d.Row.Root, d.Row.Name, d == shown)).ToList();
+        HistoryNote.Text = HistoryChart.Describe(shown?.History ?? []);
+        History.Readings = shown?.History ?? [];
+        History.Visibility = History.Readings.Count < 2 ? Visibility.Collapsed : Visibility.Visible;
+        System.Windows.Automation.AutomationProperties.SetName(History, $"Free space on {shown?.Row.Name}. {HistoryNote.Text}");
+    }
+
+    private void OnHistoryDrive(object sender, RoutedEventArgs e)
+    {
+        _historyDrive = Item<HistoryChoice>(sender).Root;
+        ShowHistory();
+    }
+
+    private void OnGrewSince(object sender, RoutedEventArgs e) => RefreshOverviewAsync().Go();
 
     private void ShowNext(List<DriveState> drives)
     {
@@ -156,10 +256,12 @@ public partial class MainWindow : Window
         BinText.Text = $"Recycle Bin: {Words.Size(size)}";
     }
 
-    private void ShowOnMap(string path)
+    private void ShowOnMap(string path) => ShowOnMapAsync(path).Go();
+
+    private Task ShowOnMapAsync(string path)
     {
         MapTab.IsChecked = true;
-        _ = MapPage.GoToAsync(path);
+        return MapPage.GoToAsync(path);
     }
 
     private void OnNext(object sender, RoutedEventArgs e) => _next();
@@ -177,28 +279,11 @@ public partial class MainWindow : Window
         await RefreshOverviewAsync();
     }
 
-    private async void OnNightToggle(object sender, RoutedEventArgs e)
-    {
-        if (_showingNight) return;
-        var wanted = NightToggle.IsChecked == true;
-        _ = wanted ? await NightWatch.TurnOnAsync() : await NightWatch.TurnOffAsync();
-        await ShowNightAsync();
-        if (NightToggle.IsChecked != wanted) NightToggle.Content = "Windows wouldn't change the nightly check. Try again.";
-    }
-
-    private async Task ShowNightAsync()
-    {
-        var on = await NightWatch.IsOnAsync();
-        _showingNight = true;
-        NightToggle.IsChecked = on;
-        _showingNight = false;
-    }
-
     private async void OnCheck(object sender, RoutedEventArgs e)
     {
         foreach (var drive in _settings.ReadyDrives().ToList())
         {
-            var last = await Task.Run(() => Settings.Snapshots.Load(drive.Name, 1).FirstOrDefault());
+            var last = await Task.Run(() => Settings.Snapshots.Newest(drive.Name));
             if (await RunScanAsync($"Reading {Words.Letter(drive.Name)}", last?.FileCount ?? 0, async (progress, cancel) => await NightWatch.CheckAsync(drive, progress, cancel)) is not { } check) break;
             MapPage.Use(check);
         }
@@ -213,7 +298,11 @@ public partial class MainWindow : Window
 
     private async Task<Snapshot?> RunScanAsync(string what, long expected, Func<IProgress<ScanProgress>, CancellationToken, Task<Snapshot?>> scan)
     {
-        if (_busy is not null) return null;
+        if (_busy is not null)
+        {
+            Say("It's still reading something else. Try again when that's done.");
+            return null;
+        }
         _busy = new CancellationTokenSource();
         CheckButton.IsEnabled = false;
         BusyBar.Visibility = Visibility.Visible;
@@ -222,7 +311,9 @@ public partial class MainWindow : Window
         BusyProgress.Visibility = expected == 0 ? Visibility.Collapsed : Visibility.Visible;
         try
         {
-            return await scan(new Progress<ScanProgress>(p => ShowProgress(what, p, expected)), _busy.Token);
+            var check = await scan(new Progress<ScanProgress>(p => ShowProgress(what, p, expected)), _busy.Token);
+            if (check is not null && !await Task.Run(() => Settings.TrySave(check))) Say("There wasn't room to save this check. You can still look around, but it will have to be read again next time.");
+            return check;
         }
         catch (OperationCanceledException)
         {
@@ -265,7 +356,7 @@ public partial class MainWindow : Window
         foreach (var row in _tidy) row.PropertyChanged += (_, _) => ShowTidyButton();
         TidyList.ItemsSource = _tidy;
         TidyTitle.Text = _tidy.Count == 0 ? "Nothing to tidy" : $"{Words.Size(_tidy.Sum(t => t.Bytes))} is past its keep-by date";
-        TidyNote.Text = _tidy.Count == 0 ? "Folders show up here once they're older than your rules allow."
+        TidyNote.Text = _tidy.Count == 0 ? "Things show up here once they're older than your rules allow."
             : "Untick anything you want to keep. The rest goes to the Recycle Bin. The space comes back when you empty the bin.";
         ShowTidyButton();
         await RefreshOverviewAsync();
@@ -288,13 +379,11 @@ public partial class MainWindow : Window
         var gone = still.Where(c => !RecycleBin.Exists(c.Path)).ToList();
         MapPage.TakeOut(gone.Select(c => c.Path));
         await FindTidyAsync();
-        if (gone.Count == 0) Say("Nothing was moved. The folders are in use, or have changed since.");
-        else SayMoved($"{(gone.Count == 1 ? "1 folder" : $"{gone.Count} folders")} ({Words.Size(gone.Sum(c => c.Bytes))})", binned);
+        if (gone.Count == 0) Say("Nothing was moved. They're in use, or have changed since.");
+        else SayMoved($"{Words.Count(gone)} ({Words.Size(gone.Sum(c => c.Bytes))})", binned);
     }
 
     // ---- Rules ----
-
-    private void OnOpenSettings(object sender, RoutedEventArgs e) => Launch(Settings.File);
 
     private void OnAddRule(object sender, RoutedEventArgs e) => EditRule(null);
 
@@ -320,7 +409,7 @@ public partial class MainWindow : Window
             ShowCover(null);
             if (made is null || !await ChangeRulesAsync(s => s.WithRule(old, made))) return;
             if (TidyTab.IsChecked == true) Say("Rule saved.");
-            else Say("Rule saved. Old folders will show up on Tidy.", "Show me", () =>
+            else Say("Rule saved. Old things will show up on Tidy.", "Show me", () =>
             {
                 TidyTab.IsChecked = true;
                 return Task.CompletedTask;
@@ -331,12 +420,21 @@ public partial class MainWindow : Window
 
     private async Task<bool> ChangeRulesAsync(Func<Settings, Settings> change)
     {
+        if (!await ChangeAsync(change)) return false;
+        await FindTidyAsync();
+        return true;
+    }
+
+    private Task<bool> ChangeAsync(Func<Settings, Settings> change)
+    {
         try
         {
             // Read again first, so changes made to the file by hand aren't lost.
             var changed = change(Settings.Load());
             changed.Save();
             _settings = changed;
+            SettingsView.Current = changed;
+            return Task.FromResult(true);
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -345,10 +443,8 @@ public partial class MainWindow : Window
                 Launch(Settings.File);
                 return Task.CompletedTask;
             });
-            return false;
+            return Task.FromResult(false);
         }
-        await FindTidyAsync();
-        return true;
     }
 
     // ---- Messages ----
@@ -377,6 +473,18 @@ public partial class MainWindow : Window
         Notice.Visibility = Visibility.Visible;
         _noticeTime.Stop();
         if (action is null) _noticeTime.Start();
+    }
+
+    /// <summary>Something unexpected went wrong. The details are already written down.</summary>
+    public void SayProblem(Exception problem)
+    {
+        // On a full disk there may be no log to open.
+        if (!File.Exists(Trouble.File)) Say(Trouble.Describe(problem));
+        else Say(Trouble.Describe(problem), "See the details", () =>
+        {
+            Launch(Trouble.File);
+            return Task.CompletedTask;
+        });
     }
 
     private void HideNotice()
@@ -409,6 +517,17 @@ public partial class MainWindow : Window
         return nightly;
     }
 
+    private async Task<bool> AskAsync(Question question)
+    {
+        var answer = new TaskCompletionSource<bool>();
+        var card = new AskCard(question);
+        card.Answered += yes => answer.TrySetResult(yes);
+        ShowCover(card);
+        var isYes = await answer.Task;
+        ShowCover(null);
+        return isYes;
+    }
+
     private void ShowCover(UIElement? content)
     {
         CoverCard.Child = content;
@@ -424,6 +543,8 @@ public partial class MainWindow : Window
         MapPage.Visibility = MapTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         OverviewPage.Visibility = OverviewTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         TidyPage.Visibility = TidyTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SettingsView.Visibility = SettingsTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (SettingsTab.IsChecked == true) SettingsView.ShowNightAsync().Go();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -453,7 +574,13 @@ public partial class MainWindow : Window
         if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && NoticeButton.Content is "Undo" && _noticeAction is not null && Keyboard.FocusedElement is not TextBoxBase)
         {
             e.Handled = true;
-            _ = RunNoticeAsync();
+            RunNoticeAsync().Go();
+            return;
+        }
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D1 and <= Key.D4)
+        {
+            e.Handled = true;
+            new[] { MapTab, OverviewTab, TidyTab, SettingsTab }[e.Key - Key.D1].IsChecked = true;
             return;
         }
         if (MapPage.IsVisible && MapPage.HandleKey(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true;

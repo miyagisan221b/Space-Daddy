@@ -21,7 +21,11 @@ The app uses no NuGet packages, only .NET and Windows.
 4. **`MapView`** is the Explore screen. It owns where you are, what you've picked and the folder list.
 5. **`ChartView`** and **`GalaxyView`** draw it. Both are an `ISkyMap`, and only the one on show is kept up to date. The other catches up when you switch.
 
-**`Growth`** compares two snapshots and names the deepest folder that explains most of a change. **`Forecast`** uses up to eight days of history to guess when a drive fills up. **`RuleFinder`** finds folders that are past their rule. **`KeepRule.Problem`** says what's wrong with a rule, and a rule with a problem never offers anything.
+**`Growth`** compares two snapshots and names the deepest folder that explains most of a change. **`Forecast`** uses up to eight days of history to guess when a drive fills up. **`RuleFinder`** finds folders that are past their rule. **`KeepRule.Problem`** says what's wrong with a rule, and a rule with a problem never offers anything. **`Kinds`** sorts files by the end of their name while a drive is being read.
+
+The chart on Overview needs up to 90 checks, but only three numbers from each. `SnapshotStore.Readings` reads just the start of each file, so those numbers have to stay ahead of the folder list in `Snapshot`.
+
+**`MainWindow`** joins the screens together and is the only place that saves settings. **`SettingsPage`** asks it to. Work that nobody waits for is started with `Trouble.Go`, so a failure reaches the message on screen instead of vanishing. **`Doorbell`** keeps the app to one window.
 
 Each check saves how many files it read, and the next one shows its progress against that. The first scan of a drive only shows a count. Bytes read and folders finished were both tried: they reach 99% in the first moments, because a few huge files, or the top few folders, make up most of the total.
 
@@ -48,6 +52,8 @@ Each check saves how many files it read, and the next one shows its progress aga
 - **OneDrive folders look like links.** They're reparse points that hold real files. `Links.PointsElsewhere` tells them apart from junctions and symlinks.
 - **Don't create `SpaceDaddy.App.App` in a tool or a test.** WPF runs its start-up code by itself, which opens the real window. Use a plain `Application`, as `SpaceDaddy.Preview` does.
 - **Don't start parallel work while a class is being set up.** The helper threads wait for the setup to finish and the setup waits for them. That froze the app at launch during development, so `Nebula.Sky` is painted on first use.
+
+- **Notifications open a link.** An app without an installer can't easily hear its notification being clicked, so the notification opens `spacedaddy:overview`. Any program or website can open such a link, so all it may ever do is bring up the window.
 
 ## Testing
 

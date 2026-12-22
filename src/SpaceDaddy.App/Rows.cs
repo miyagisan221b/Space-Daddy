@@ -10,6 +10,9 @@ public sealed record DriveRow(string Root, string Name, string FreeText, double 
     public string Spoken => $"{Name} {FreeText}. {Verdict}. Show it.";
 }
 
+/// <summary>A drive you can pick for the chart of free space.</summary>
+public sealed record HistoryChoice(string Root, string Name, bool IsOn);
+
 public sealed record GrowthRow(Change Change, string Drive)
 {
     public string Name => Change.Label;
@@ -48,7 +51,7 @@ public sealed record RuleRow(KeepRule Rule)
 {
     public string Name => Rule.Name;
     public string Detail => Rule.Problem() is { } problem ? $"Not in use. {problem}"
-        : $"{(Rule.Match == KeepRule.Everything ? "Folders" : $"Folders named {Rule.Match}")} in {Rule.Folder}, kept for {(Rule.KeepDays == 1 ? "1 day" : $"{Rule.KeepDays} days")}";
+        : $"{(Rule.LooseFiles ? "Folders and files" : "Folders")}{(Rule.Match == KeepRule.Everything ? "" : $" named {Rule.Match}")} in {Rule.Folder}, kept for {(Rule.KeepDays == 1 ? "1 day" : $"{Rule.KeepDays} days")}";
     public string SpokenChange => $"Change the rule {Name}";
     public string SpokenRemove => $"Remove the rule {Name}";
 }
@@ -64,7 +67,7 @@ public sealed class TidyRow(string rule, IReadOnlyList<Clearable> items) : INoti
     public string Name { get; } = rule;
     public long Bytes { get; } = items.Sum(i => i.Bytes);
     public string SizeText => Words.Size(Bytes);
-    public string Detail => $"{(Items.Count == 1 ? "1 folder" : $"{Items.Count} folders")}, last touched {Items.Max(i => i.LastTouched):d MMM} or earlier";
+    public string Detail => $"{Words.Count([.. Items])}, last touched {Items.Max(i => i.LastTouched):d MMM} or earlier";
     public IEnumerable<string> Folders => Items.Select(i => $"{FolderLabel.For(i.Path)}  ({Words.Size(i.Bytes)})");
 
     public bool Chosen

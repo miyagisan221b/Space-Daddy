@@ -11,7 +11,7 @@
         <Border Background="{DynamicResource Glass}" CornerRadius="12" Padding="16,12" Margin="0,22,0,0">
             <StackPanel>
                 <CheckBox x:Name="Nightly" IsChecked="True" Content="Check again every night at 3:45 am" FontWeight="SemiBold" />
-                <TextBlock Text="This is how it can tell you what grew. You can turn it off on Overview." TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="28,2,0,0" />
+                <TextBlock Text="This is how it can tell you what grew. You can turn it off in Settings." TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="28,2,0,0" />
             </StackPanel>
         </Border>
 

@@ -114,6 +114,8 @@ public class GrowthTests
     private const long GB = 1024L * 1024 * 1024;
     private static readonly DateTimeOffset Now = new(2026, 12, 22, 3, 30, 0, TimeSpan.Zero);
 
+    private static Reading Then(double daysAgo, long freeGb) => new(Now.AddDays(-daysAgo), 1800 * GB, freeGb * GB);
+
     private static Snapshot Snap(double daysAgo, long freeGb, params (string Path, long Gb)[] folders) =>
         new(@"C:\", Now.AddDays(-daysAgo), 1800 * GB, freeGb * GB, folders.ToDictionary(f => f.Path, f => f.Gb * GB, StringComparer.OrdinalIgnoreCase));
 
@@ -143,7 +145,7 @@ public class GrowthTests
     [Fact]
     public void Counts_down_the_days()
     {
-        var outlook = Forecast.For(1800 * GB, 240 * GB, Now, [Snap(5, 340)]);
+        var outlook = Forecast.For(1800 * GB, 240 * GB, Now, [Then(5, 340)]);
 
         Assert.Equal(12, outlook.DaysLeft);
         Assert.Equal(Mood.Watch, outlook.Mood);
@@ -152,7 +154,7 @@ public class GrowthTests
     [Fact]
     public void Stays_quiet_until_it_has_a_day_of_history()
     {
-        var outlook = Forecast.For(1800 * GB, 240 * GB, Now, [Snap(0.1, 340)]);
+        var outlook = Forecast.For(1800 * GB, 240 * GB, Now, [Then(0.1, 340)]);
 
         Assert.Null(outlook.DaysLeft);
         Assert.Equal(Mood.Fine, outlook.Mood);
@@ -199,7 +201,7 @@ public class GrowthTests
         store.Save(Snap(1, 400, (@"C:\", 100)));
         temp.File(@"C\20990101-000000.json.gz", 3);
 
-        Assert.Equal(400 * GB, Assert.Single(store.Load(@"C:\")).FreeBytes);
+        Assert.Equal(400 * GB, store.Newest(@"C:\")?.FreeBytes);
     }
 }
 

@@ -18,6 +18,9 @@ public sealed class FolderNode(string name, FolderNode? parent)
     public long FileCount { get; internal set; }
     public bool Unreadable { get; internal set; }
 
+    /// <summary>How much of each kind of file there is. Only on the top folder of a fresh scan.</summary>
+    public Dictionary<string, long>? Kinds { get; internal set; }
+
     public string Path => Parent is null ? Name : System.IO.Path.Join(Parent.Path, Name);
 
     // The one subfolder that holds nearly everything here, when there is one. Steam's "common" is the classic case.

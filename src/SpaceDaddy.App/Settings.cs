@@ -5,9 +5,13 @@ using SpaceDaddy.Core;
 
 namespace SpaceDaddy.App;
 
-public sealed record Settings(string[] Drives, KeepRule[] Rules)
+/// <param name="LowGB">Warn when a drive has less free space than this.</param>
+/// <param name="GrewGB">Warn when something grows by this much overnight.</param>
+/// <param name="Notify">Whether the nightly check may send a notification.</param>
+public sealed record Settings(string[] Drives, KeepRule[] Rules, int LowGB = Forecast.UsualLowGB, int GrewGB = 20, bool Notify = true)
 {
-    private const long MediaDriveSize = 8L * 1024 * 1024 * 1024 * 1024;
+    public const int MostGB = 100_000;
+    public const long MediaDriveSize = 8L * 1024 * 1024 * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>Set SPACE_DADDY_HOME to try things out without touching the real settings and history.</summary>
@@ -18,11 +22,32 @@ public sealed record Settings(string[] Drives, KeepRule[] Rules)
 
     public static SnapshotStore Snapshots { get; } = new(Path.Combine(Home, "snapshots"));
 
+    /// <summary>Saves a check. False when it can't, most likely because the disk is full. What's on screen is still right.</summary>
+    public static bool TrySave(Snapshot check)
+    {
+        try
+        {
+            Snapshots.Save(check);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Trouble.Write(e);
+            return false;
+        }
+    }
+
     public static Settings Load(string? file = null)
     {
         file ??= File;
         if (System.IO.File.Exists(file) && JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(file), Json) is { } saved)
-            return new(saved.Drives ?? [], saved.Rules ?? []);
+            return saved with
+            {
+                Drives = [.. (saved.Drives ?? []).Select(SpaceDaddy.App.Drives.Tidied).OfType<string>().Distinct()],
+                Rules = saved.Rules ?? [],
+                LowGB = Math.Clamp(saved.LowGB, 1, MostGB),
+                GrewGB = Math.Clamp(saved.GrewGB, 1, MostGB),
+            };
 
         // Very large drives are media stores: slow to read and not what fills up overnight.
         var fresh = new Settings([.. DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true } && d.TotalSize < MediaDriveSize).Select(d => d.Name)], []);
@@ -49,6 +74,12 @@ public sealed record Settings(string[] Drives, KeepRule[] Rules)
         if (at >= 0) rules.RemoveAt(at);
         if (rule is not null) rules.Insert(at >= 0 ? at : rules.Count, rule);
         return this with { Rules = [.. rules] };
+    }
+
+    public Settings WithDrive(string root, bool isOn)
+    {
+        var others = Drives.Where(d => !d.Equals(root, StringComparison.OrdinalIgnoreCase));
+        return this with { Drives = [.. (isOn ? others.Append(root) : others).Order(StringComparer.OrdinalIgnoreCase)] };
     }
 
     public IEnumerable<DriveInfo> ReadyDrives() => Drives.Select(d => new DriveInfo(d)).Where(d => d.IsReady);

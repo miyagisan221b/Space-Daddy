@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 
@@ -5,7 +6,8 @@ namespace SpaceDaddy.Core;
 
 /// <param name="Files">Files of BigFile.Smallest or more. Missing from checks saved before version 2.</param>
 /// <param name="FileCount">How many files there were, so the next check can say how far along it is. 0 when not known.</param>
-public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBytes, long FreeBytes, Dictionary<string, long> Folders, Dictionary<string, long>? Files = null, long FileCount = 0)
+/// <param name="Kinds">How much of each kind of file there was. Missing from older checks.</param>
+public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBytes, long FreeBytes, Dictionary<string, long> Folders, Dictionary<string, long>? Files = null, long FileCount = 0, Dictionary<string, long>? Kinds = null)
 {
     public const long SmallestFolder = 20L * 1024 * 1024;
 
@@ -14,7 +16,7 @@ public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBy
         var folders = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         var files = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         Collect(root, folders, files);
-        return new(root.Path, takenAt, totalBytes, freeBytes, folders, files, root.FileCount);
+        return new(root.Path, takenAt, totalBytes, freeBytes, folders, files, root.FileCount, root.Kinds);
     }
 
     /// <summary>Lets a saved check be browsed straight away. Smaller folders and files are only in their parent's total.</summary>
@@ -44,25 +46,83 @@ public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBy
     }
 }
 
+/// <summary>Just the headline numbers of a check.</summary>
+public sealed record Reading(DateTimeOffset TakenAt, long TotalBytes, long FreeBytes);
+
 public sealed class SnapshotStore(string folder)
 {
     private const int KeepPerDrive = 90;
+    private const int HeadlineLength = 1024;
+    private const string TimeFormat = "yyyyMMdd-HHmmss";
+    private const string Ending = ".json.gz";
 
-    public bool IsEmpty => !Directory.Exists(folder) || !Directory.EnumerateFiles(folder, "*.json.gz", SearchOption.AllDirectories).Any();
+    public bool IsEmpty => !Directory.Exists(folder) || !Directory.EnumerateFiles(folder, "*" + Ending, SearchOption.AllDirectories).Any();
 
     /// <summary>Saving with the same TakenAt replaces that check.</summary>
     public void Save(Snapshot snapshot)
     {
         var home = FolderFor(snapshot.Drive);
         Directory.CreateDirectory(home);
-        var file = Path.Combine(home, $"{snapshot.TakenAt.UtcDateTime:yyyyMMdd-HHmmss}.json.gz");
-        using (var zip = new GZipStream(File.Create(file), CompressionLevel.Fastest)) JsonSerializer.Serialize(zip, snapshot);
+        var file = Path.Combine(home, snapshot.TakenAt.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture) + Ending);
+        // In two steps, so running out of space halfway can't leave half a file as the newest check.
+        var half = file + ".new";
+        try
+        {
+            using (var zip = new GZipStream(File.Create(half), CompressionLevel.Fastest)) JsonSerializer.Serialize(zip, snapshot);
+            File.Move(half, file, true);
+        }
+        finally
+        {
+            File.Delete(half);
+        }
 
         foreach (var old in Files(snapshot.Drive).SkipLast(KeepPerDrive)) File.Delete(old);
     }
 
-    /// <summary>Oldest first.</summary>
-    public IReadOnlyList<Snapshot> Load(string drive, int newest = 10) => [.. Files(drive).TakeLast(newest).Select(Read).OfType<Snapshot>()];
+    public Snapshot? Newest(string drive) => Files(drive).Reverse().Select(Read).OfType<Snapshot>().FirstOrDefault();
+
+    /// <summary>The newest check that's at least this much older than the latest one, or the oldest there is. Null when there's nothing to compare with.</summary>
+    public Snapshot? Before(string drive, TimeSpan age)
+    {
+        var files = Files(drive).ToList();
+        if (files.Count < 2) return null;
+        var latest = TimeOf(files[^1]);
+        files.RemoveAt(files.Count - 1);
+        var oldEnough = files.FindLastIndex(f => latest - TimeOf(f) >= age) + 1;
+        return files.Take(oldEnough).Reverse().Concat(files.Skip(oldEnough)).Select(Read).OfType<Snapshot>().FirstOrDefault();
+    }
+
+    /// <summary>The headline numbers of every check, oldest first. Quick, because it only reads the start of each file.</summary>
+    public IReadOnlyList<Reading> Readings(string drive) => [.. Files(drive).Select(ReadHeadline).OfType<Reading>()];
+
+    private static DateTime TimeOf(string file) =>
+        DateTime.TryParseExact(Path.GetFileName(file)[..^Ending.Length], TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : DateTime.MinValue;
+
+    private static Reading? ReadHeadline(string file)
+    {
+        try
+        {
+            using var zip = new GZipStream(File.OpenRead(file), CompressionMode.Decompress);
+            var start = new byte[HeadlineLength];
+            var json = new Utf8JsonReader(start.AsSpan(0, zip.ReadAtLeast(start, start.Length, false)), false, default);
+            DateTimeOffset? taken = null;
+            long? total = null, free = null;
+            while (taken is null || total is null || free is null)
+            {
+                if (!json.Read()) return null;
+                if (json.TokenType != JsonTokenType.PropertyName || json.CurrentDepth != 1) continue;
+                if (json.ValueTextEquals(nameof(Snapshot.TakenAt)) && json.Read()) taken = json.GetDateTimeOffset();
+                else if (json.ValueTextEquals(nameof(Snapshot.TotalBytes)) && json.Read()) total = json.GetInt64();
+                else if (json.ValueTextEquals(nameof(Snapshot.FreeBytes)) && json.Read()) free = json.GetInt64();
+            }
+            return new(taken.Value, total.Value, free.Value);
+        }
+        catch (Exception e) when (e is InvalidDataException or JsonException or EndOfStreamException or FormatException or InvalidOperationException)
+        {
+            // Half-written by a crash or power cut, like in Read.
+            return null;
+        }
+    }
 
     private static Snapshot? Read(string file)
     {
@@ -82,7 +142,7 @@ public sealed class SnapshotStore(string folder)
     private IEnumerable<string> Files(string drive)
     {
         var home = FolderFor(drive);
-        return Directory.Exists(home) ? Directory.GetFiles(home, "*.json.gz").Order(StringComparer.Ordinal) : [];
+        return Directory.Exists(home) ? Directory.GetFiles(home, "*" + Ending).Order(StringComparer.Ordinal) : [];
     }
 
     private string FolderFor(string drive) => Path.Combine(folder, drive[..1].ToUpperInvariant());

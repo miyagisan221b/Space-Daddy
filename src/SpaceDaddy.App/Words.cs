@@ -15,6 +15,16 @@ public static class Words
         _ => "under 1 MB",
     };
 
+    /// <summary>"3 folders", "1 file" or "3 folders and 1 file".</summary>
+    public static string Count(IReadOnlyCollection<Clearable> things)
+    {
+        var files = things.Count(t => t.IsFile);
+        string[] parts = [Many(things.Count - files, "folder"), Many(files, "file")];
+        return string.Join(" and ", parts.Where(p => p.Length > 0));
+
+        static string Many(int count, string what) => count switch { 0 => "", 1 => $"1 {what}", _ => $"{count:N0} {what}s" };
+    }
+
     public static string Letter(string drive) => drive[..2];
 
     public static string DaysLeft(int days) => days switch

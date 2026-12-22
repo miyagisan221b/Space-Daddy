@@ -23,7 +23,7 @@ public static class Scanner
     };
 
     // Name is only filled in for folders and big files. Naming every small file would cost most of the memory.
-    private readonly record struct Entry(string? Name, bool IsFolder, long Bytes, bool IsReparse);
+    private readonly record struct Entry(string? Name, bool IsFolder, long Bytes, bool IsReparse, int Kind);
 
     public static async Task<FolderNode> ScanAsync(string root, IProgress<ScanProgress>? progress = null, CancellationToken cancel = default)
     {
@@ -32,12 +32,13 @@ public static class Scanner
         long pending = 1, folders = 0, files = 0, bytes = 0;
         queue.Writer.TryWrite(top);
 
-        async Task WorkAsync()
+        async Task<long[]> WorkAsync()
         {
+            var mine = new long[Kinds.Count];
             await foreach (var node in queue.Reader.ReadAllAsync(cancel).ConfigureAwait(false))
             {
                 cancel.ThrowIfCancellationRequested();
-                Read(node);
+                Read(node, mine);
                 Interlocked.Add(ref pending, node.Children.Length);
                 foreach (var child in node.Children) queue.Writer.TryWrite(child);
 
@@ -46,14 +47,16 @@ public static class Scanner
                 if (Interlocked.Increment(ref folders) % ProgressEveryFolders == 0) progress?.Report(new(filesSoFar, bytesSoFar));
                 if (Interlocked.Decrement(ref pending) == 0) queue.Writer.Complete();
             }
+            return mine;
         }
 
-        await Task.WhenAll(Enumerable.Range(0, Workers).Select(_ => Task.Run(WorkAsync, cancel))).ConfigureAwait(false);
+        var kinds = await Task.WhenAll(Enumerable.Range(0, Workers).Select(_ => Task.Run(WorkAsync, cancel))).ConfigureAwait(false);
         top.AddUp();
+        top.Kinds = Enumerable.Range(0, Kinds.Count).ToDictionary(Kinds.NameOf, kind => kinds.Sum(worker => worker[kind]));
         return top;
     }
 
-    private static void Read(FolderNode node)
+    private static void Read(FolderNode node, long[] kinds)
     {
         var path = ExactName + node.Path;
         var children = new List<FolderNode>();
@@ -64,7 +67,8 @@ public static class Scanner
                 e.IsDirectory || e.Length >= BigFile.Smallest ? e.FileName.ToString() : null,
                 e.IsDirectory,
                 e.IsDirectory || (e.Attributes & OnlineOnly) != 0 ? 0 : e.Length,
-                (e.Attributes & FileAttributes.ReparsePoint) != 0), Options);
+                (e.Attributes & FileAttributes.ReparsePoint) != 0,
+                e.IsDirectory ? 0 : Kinds.IndexOf(e.FileName)), Options);
 
             foreach (var entry in entries)
             {
@@ -73,6 +77,7 @@ public static class Scanner
                     if (entry.Name is not null && entry.Bytes > 0) bigFiles.Add(new(entry.Name, entry.Bytes));
                     node.OwnBytes += entry.Bytes;
                     node.FileCount++;
+                    kinds[entry.Kind] += entry.Bytes;
                 }
                 else if (entry.Name is not null && (!entry.IsReparse || !Links.PointsElsewhere(Path.Join(path, entry.Name))))
                 {

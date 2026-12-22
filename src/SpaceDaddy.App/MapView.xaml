@@ -15,12 +15,12 @@
             <Setter Property="Margin" Value="0,0,6,0" />
         </Style>
         <ContextMenu x:Key="Actions" Opened="OnActions">
-            <MenuItem Header="Go in" InputGestureText="Double-click" Click="OnGoIn" />
-            <MenuItem Header="Show in Explorer" Click="OnExplorer" />
+            <MenuItem Header="Go in" Tag="GoIn" InputGestureText="Double-click" Click="OnGoIn" />
+            <MenuItem Header="Show in Explorer" Tag="Explorer" Click="OnExplorer" />
             <MenuItem Header="Copy path" Click="OnCopy" />
             <Separator />
-            <MenuItem Header="Only keep recent folders in here" Tag="Rule" Click="OnRule" />
-            <MenuItem Header="Move to Recycle Bin" InputGestureText="Delete" Click="OnBin" />
+            <MenuItem Header="Only keep recent things in here" Tag="Rule" Click="OnRule" />
+            <MenuItem Header="Move to Recycle Bin" Tag="Bin" InputGestureText="Delete" Click="OnBin" />
         </ContextMenu>
     </UserControl.Resources>
 
@@ -41,9 +41,18 @@
         <TextBlock x:Name="EmptyText" Grid.Row="1" Grid.Column="1" Style="{StaticResource Quiet}" FontSize="18" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
 
         <DockPanel x:Name="TopBar" Grid.ColumnSpan="2" Margin="0,0,0,12" LastChildFill="False" SizeChanged="OnPanelSize">
+            <Border DockPanel.Dock="Right" VerticalAlignment="Center" CornerRadius="12" Padding="4" Margin="12,0,0,0" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="ChartChoice" Content="Constellations" GroupName="View" IsChecked="True" Style="{StaticResource Choice}" Checked="OnView" />
+                    <RadioButton x:Name="GalaxyChoice" Content="Galaxy" GroupName="View" Style="{StaticResource Choice}" Checked="OnView" />
+                    <RadioButton x:Name="ListChoice" Content="List" GroupName="View" Style="{StaticResource Choice}" Margin="0" Checked="OnView" />
+                </StackPanel>
+            </Border>
             <Border CornerRadius="14" Padding="4" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+            <DockPanel>
+            <Button x:Name="AddDriveButton" DockPanel.Dock="Right" Style="{StaticResource Icon}" Content="&#xE710;" Click="OnAddDrive" VerticalAlignment="Center" Margin="2,0,4,0" Visibility="Collapsed" ToolTip="Add a drive" AutomationProperties.Name="Add a drive" />
             <ItemsControl x:Name="DriveChips" Focusable="False">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type local:DriveChip}">
                         <RadioButton GroupName="Drives" Style="{StaticResource Choice}" Padding="8,5,14,5" IsChecked="{Binding IsHere, Mode=OneWay}" Checked="OnDriveChip" AutomationProperties.Name="{Binding Spoken}">
@@ -61,13 +70,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            </Border>
-            <Border DockPanel.Dock="Right" VerticalAlignment="Center" CornerRadius="12" Padding="4" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
-                <StackPanel Orientation="Horizontal">
-                    <RadioButton x:Name="ChartChoice" Content="Constellations" GroupName="View" IsChecked="True" Style="{StaticResource Choice}" Checked="OnView" />
-                    <RadioButton x:Name="GalaxyChoice" Content="Galaxy" GroupName="View" Style="{StaticResource Choice}" Checked="OnView" />
-                    <RadioButton x:Name="ListChoice" Content="List" GroupName="View" Style="{StaticResource Choice}" Margin="0" Checked="OnView" />
-                </StackPanel>
+            </DockPanel>
             </Border>
         </DockPanel>
 
@@ -86,11 +89,12 @@
                 </Grid>
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
                     <RadioButton x:Name="FolderList" Content="Folders" GroupName="List" IsChecked="True" Style="{StaticResource Underlined}" Checked="OnListKind" />
-                    <RadioButton x:Name="FileList" Content="Biggest files" GroupName="List" Style="{StaticResource Underlined}" Checked="OnListKind" />
+                    <RadioButton x:Name="FileList" Content="Big files" GroupName="List" Style="{StaticResource Underlined}" Checked="OnListKind" />
                     <RadioButton x:Name="GrewList" Content="What grew" GroupName="List" Style="{StaticResource Underlined}" Checked="OnListKind" />
+                    <RadioButton x:Name="KindList" Content="Kinds" GroupName="List" Style="{StaticResource Underlined}" Checked="OnListKind" />
                 </StackPanel>
                 <TextBlock x:Name="ListNote" DockPanel.Dock="Top" Style="{StaticResource Quiet}" TextWrapping="Wrap" Margin="4,0,0,8" Visibility="Collapsed" />
-                <ListBox x:Name="List" SelectionChanged="OnListPicked" MouseDoubleClick="OnListOpened" ContextMenu="{StaticResource Actions}" Background="Transparent" BorderThickness="0" Padding="0"
+                <ListBox x:Name="List" SelectionMode="Extended" SelectionChanged="OnListPicked" MouseDoubleClick="OnListOpened" ContextMenu="{StaticResource Actions}" Background="Transparent" BorderThickness="0" Padding="0"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="What's taking space">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem" BasedOn="{StaticResource FolderItem}">

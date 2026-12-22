@@ -7,11 +7,14 @@ public sealed record Outlook(Mood Mood, int? DaysLeft, long? LostPerDay);
 public static class Forecast
 {
     private const long GB = 1024L * 1024 * 1024;
+    public const int UsualLowGB = 60;
+    private const double WatchFrom = 2.5;
     private static readonly TimeSpan Window = TimeSpan.FromDays(8);
     private static readonly TimeSpan ShortestSpan = TimeSpan.FromHours(20);
 
     /// <param name="history">Oldest first.</param>
-    public static Outlook For(long totalBytes, long freeBytes, DateTimeOffset now, IReadOnlyList<Snapshot> history)
+    /// <param name="lowGB">Less free space than this needs doing something about. Small drives use a tenth of their size instead.</param>
+    public static Outlook For(long totalBytes, long freeBytes, DateTimeOffset now, IReadOnlyList<Reading> history, int lowGB = UsualLowGB)
     {
         long? lostPerDay = null;
         int? daysLeft = null;
@@ -22,8 +25,8 @@ public static class Forecast
             if (lostPerDay >= GB) daysLeft = (int)(freeBytes / lostPerDay.Value);
         }
 
-        var act = freeBytes < Math.Min(60 * GB, totalBytes / 10) || daysLeft < 7;
-        var watch = freeBytes < Math.Min(150 * GB, totalBytes / 5) || daysLeft < 21;
+        var act = freeBytes < Math.Min(lowGB * GB, totalBytes / 10) || daysLeft < 7;
+        var watch = freeBytes < Math.Min((long)(WatchFrom * lowGB * GB), totalBytes / 5) || daysLeft < 21;
         return new(act ? Mood.Act : watch ? Mood.Watch : Mood.Fine, daysLeft, lostPerDay);
     }
 }
