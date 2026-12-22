@@ -435,7 +435,7 @@ public sealed class ChartView : FrameworkElement, ISkyMap
 
     // The star for this path, or the smallest one that holds it.
     private static Star? Matching(StarChart chart, string? path) => path is null ? null
-        : chart.Constellations.SelectMany(c => c.Stars).Where(s => s.Spot.Path is { } p && Spot.IsAtOrInside(path, p)).MaxBy(s => s.Spot.Path!.Length);
+        : chart.Constellations.SelectMany(c => c.Stars).Where(s => s.Spot.Path is { } p && Protected.IsAtOrInside(path, p)).MaxBy(s => s.Spot.Path!.Length);
 
     private void DrawLine(DrawingContext draw, Constellation group, int index, Camera camera, double sketched, bool isBright)
     {

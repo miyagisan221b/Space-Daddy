@@ -451,7 +451,7 @@ public sealed class GalaxyView : FrameworkElement, ISkyMap
             DrawInside(draw, folder, place, 1, inner);
         }
 
-        if (_picked is not null && _drawn.FindLastIndex(d => d.Spot.Path is { } path && Spot.IsAtOrInside(_picked, path)) is >= 0 and var i) Outline(draw, _drawn[i], 1, 2.5);
+        if (_picked is not null && _drawn.FindLastIndex(d => d.Spot.Path is { } path && Protected.IsAtOrInside(_picked, path)) is >= 0 and var i) Outline(draw, _drawn[i], 1, 2.5);
         if (_hover is { } hover && _drawn.FindIndex(d => d.Spot == hover.Spot) is >= 0 and var h) Outline(draw, _drawn[h], 0.6, 1.5);
         DrawLabels(draw);
     }

@@ -231,7 +231,7 @@ public partial class MainWindow : Window
         TidyButton.Visibility = Visibility.Collapsed;
         RuleList.ItemsSource = _settings.Rules.Length == 0
             ? ["No rules yet."]
-            : _settings.Rules.Select(r => $"{r.Name}: keep {r.KeepDays} days. {r.Folder}{Path.DirectorySeparatorChar}{r.Match}").ToList();
+            : _settings.Rules.Select(r => r.IsUsable ? $"{r.Name}: keep {r.KeepDays} days. {r.Folder}{Path.DirectorySeparatorChar}{r.Match}" : $"{r.Name}: not used, because KeepDays needs to be 1 or more.").ToList();
 
         var found = await Task.Run(() => RuleFinder.Find(_settings.Rules, DateTime.Now));
         _tidy = [.. found.GroupBy(f => f.RuleName).Select(g => new TidyRow(g.Key, [.. g])).OrderByDescending(t => t.Bytes)];

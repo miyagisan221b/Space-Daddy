@@ -3,7 +3,11 @@ using System.IO.Enumeration;
 namespace SpaceDaddy.Core;
 
 /// <summary>Folders directly inside Folder whose name matches, untouched for KeepDays, may be offered for clearing.</summary>
-public sealed record KeepRule(string Name, string Folder, string Match, int KeepDays, string[] AlwaysKeep);
+public sealed record KeepRule(string Name, string Folder, string Match, int KeepDays, string[]? AlwaysKeep = null)
+{
+    // A rule typed without KeepDays reads as 0, which would offer everything. Better that it does nothing.
+    public bool IsUsable => KeepDays >= 1;
+}
 
 public sealed record Clearable(string Path, long Bytes, DateTime LastTouched, string RuleName);
 
@@ -22,8 +26,8 @@ public static class RuleFinder
     private static Clearable? Check(KeepRule rule, string folder, DateTime now)
     {
         var name = Path.GetFileName(folder);
-        if (!Directory.Exists(folder) || !FileSystemName.MatchesSimpleExpression(rule.Match, name)) return null;
-        if (rule.AlwaysKeep.Contains(name, StringComparer.OrdinalIgnoreCase) || Links.PointsElsewhere(folder)) return null;
+        if (!rule.IsUsable || Protected.Covers(folder) || !Directory.Exists(folder) || !FileSystemName.MatchesSimpleExpression(rule.Match, name)) return null;
+        if (rule.AlwaysKeep?.Contains(name, StringComparer.OrdinalIgnoreCase) == true || Links.PointsElsewhere(folder)) return null;
 
         var oldest = now - TimeSpan.FromDays(rule.KeepDays);
         var info = new DirectoryInfo(folder);

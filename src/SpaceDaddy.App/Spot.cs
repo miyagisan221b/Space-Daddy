@@ -31,24 +31,8 @@ public sealed record Spot(string Name, long Bytes, double Percent, double Hue, F
 
     public static Spot For(FolderNode owner, BigFile file, long total) => new(file.Name, file.Bytes, Share(file.Bytes, total), Hues.Of(owner), null, owner, file) { Where = owner.Path };
 
-    /// <summary>Folders Windows or your programs need. The app shows them but won't offer to remove them.</summary>
-    public bool IsProtected
-    {
-        get
-        {
-            if (Path is null || System.IO.Path.GetDirectoryName(Path) is null) return true;
-            string[] never = [Folder(Environment.SpecialFolder.Windows), Folder(Environment.SpecialFolder.ProgramFiles), Folder(Environment.SpecialFolder.ProgramFilesX86), Folder(Environment.SpecialFolder.CommonApplicationData)];
-            string[] notWhole = [@"C:\Users", Folder(Environment.SpecialFolder.UserProfile), Folder(Environment.SpecialFolder.LocalApplicationData), Folder(Environment.SpecialFolder.ApplicationData), System.IO.Path.Join(Folder(Environment.SpecialFolder.UserProfile), "AppData")];
-            var top = Path[(System.IO.Path.GetPathRoot(Path)?.Length ?? 0)..].Split(System.IO.Path.DirectorySeparatorChar)[0];
-            return never.Any(n => IsAtOrInside(Path, n)) || notWhole.Contains(Path, StringComparer.OrdinalIgnoreCase)
-                || top.StartsWith('$') || top.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) || (File is not null && top.EndsWith(".sys", StringComparison.OrdinalIgnoreCase));
-
-            static string Folder(Environment.SpecialFolder which) => Environment.GetFolderPath(which);
-        }
-    }
-
-    public static bool IsAtOrInside(string path, string folder) =>
-        path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && (path.Length == folder.Length || folder.EndsWith(System.IO.Path.DirectorySeparatorChar) || path[folder.Length] == System.IO.Path.DirectorySeparatorChar);
+    /// <summary>The app shows it but won't offer to remove it.</summary>
+    public bool IsProtected => Path is null || Protected.Covers(Path);
 
     private static double Share(long bytes, long total) => 100.0 * bytes / Math.Max(1, total);
 }

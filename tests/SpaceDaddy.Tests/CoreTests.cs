@@ -187,6 +187,30 @@ public class RuleTests
     private static readonly DateTime Now = new(2026, 12, 22);
 
     [Fact]
+    public void A_rule_without_KeepDays_offers_nothing()
+    {
+        using var temp = new TempFolder();
+        temp.File(@"old\a.bin", 5, DateTime.Now.AddDays(-90));
+        Directory.SetCreationTime(Path.Combine(temp.Path, "old"), DateTime.Now.AddDays(-90));
+
+        Assert.Single(RuleFinder.Find([new("ok", temp.Path, "*", 30)], DateTime.Now));
+        Assert.Empty(RuleFinder.Find([new("typo", temp.Path, "*", 0)], DateTime.Now));
+    }
+
+    [Fact]
+    public void Rules_never_offer_what_Windows_or_programs_need()
+    {
+        var root = Path.GetPathRoot(Environment.SystemDirectory)!;
+        var offered = new[] { root, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))! };
+        // Far in the future everything counts as old, so only the protection is left to say no.
+        foreach (var name in new[] { "Windows", "Program Files", "Program Files (x86)", "ProgramData", "Users", "$Recycle.Bin" })
+            Assert.Empty(RuleFinder.Find([new("greedy", root, name, 1)], DateTime.Now.AddYears(50)));
+        Assert.All(offered, folder => Assert.True(Protected.Covers(folder)));
+        Assert.True(Protected.Covers(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        Assert.False(Protected.Covers(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")));
+    }
+
+    [Fact]
     public void Offers_only_old_matching_folders()
     {
         using var temp = new TempFolder();
