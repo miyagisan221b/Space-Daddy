@@ -20,9 +20,7 @@ public partial class MapView : UserControl
 {
     private const int LongestList = 200;
     private const long HiddenWorthShowing = 1024L * 1024 * 1024;
-    private const double SmallBar = 84;
-    private const double WideBar = 420;
-    public static readonly DependencyProperty BarWidthProperty = DependencyProperty.Register(nameof(BarWidth), typeof(GridLength), typeof(MapView), new PropertyMetadata(new GridLength(SmallBar)));
+    private const double PanelWidth = 372;
     private static readonly TimeSpan OneNight = TimeSpan.FromHours(20);
 
     private sealed record Drive(Snapshot Check, FolderNode Tree);
@@ -42,11 +40,14 @@ public partial class MapView : UserControl
     public MapView()
     {
         InitializeComponent();
-        Galaxy.Picked += Pick;
-        Galaxy.Opened += Open;
-        Galaxy.Arrived += folder => Visit(folder);
-        Galaxy.Hovered += s => Describe(s ?? _picked);
-        Galaxy.Rushing += amount => Rushing?.Invoke(amount);
+        foreach (var map in new ISkyMap[] { Chart, Galaxy })
+        {
+            map.Picked += Pick;
+            map.Opened += Open;
+            map.Arrived += folder => Visit(folder);
+            map.Hovered += s => Describe(s ?? _picked);
+            map.Rushing += amount => Rushing?.Invoke(amount);
+        }
         _typing.Tick += (_, _) =>
         {
             _typing.Stop();
@@ -62,7 +63,7 @@ public partial class MapView : UserControl
 
     public event Action<double>? Rushing;
 
-    public GridLength BarWidth { get => (GridLength)GetValue(BarWidthProperty); set => SetValue(BarWidthProperty, value); }
+    private ISkyMap Map => GalaxyChoice.IsChecked == true ? Galaxy : Chart;
 
     private bool IsTree => FolderList.IsChecked == true && Search.Text.Trim().Length == 0;
 
@@ -125,7 +126,7 @@ public partial class MapView : UserControl
     {
         _here = node;
         EmptyText.Text = node.TotalBytes == 0 ? "This folder is empty." : "";
-        Galaxy.GoTo(node);
+        Map.GoTo(node);
         if (Root is not null && _drives.TryGetValue(Root, out var drive) && drive.Check != _listed) FillList();
         Pick(pick);
         if (pick is null) Reveal(node);
@@ -279,7 +280,7 @@ public partial class MapView : UserControl
     private void Pick(Spot? spot)
     {
         _picked = spot;
-        Galaxy.Pick(spot?.Path);
+        Map.Pick(spot?.Path);
         Describe(spot);
         if (spot?.Path is not { } path)
         {
@@ -299,7 +300,7 @@ public partial class MapView : UserControl
     {
         PickedName.Text = spot is not null ? $"{spot.Name}  {Words.Size(spot.Bytes)}"
             : _here is null ? "" : $"{(_here.Parent is null ? Words.Letter(_here.Name) : _here.Name)}  {Words.Size(_here.TotalBytes)}";
-        PickedPath.Text = spot is null ? _here is null || Root is null || !_drives.TryGetValue(Root, out var drive) ? "" : $"Checked {Words.When(drive.Check.TakenAt)}. {(ListChoice.IsChecked == true ? "Open folders with the arrows." : "Scroll to zoom, drag to move, double-click to go in.")}"
+        PickedPath.Text = spot is null ? _here is null || Root is null || !_drives.TryGetValue(Root, out var drive) ? "" : $"Checked {Words.When(drive.Check.TakenAt)}. {(ListChoice.IsChecked == true ? "Open folders with the arrows." : $"Bigger {(Map == Chart ? "star" : "world")}, more space. Scroll to zoom, drag to move, double-click to go in.")}"
             : spot.Path ?? "Too small to list one by one";
 
         var hasPath = _picked?.Path is not null;
@@ -334,6 +335,7 @@ public partial class MapView : UserControl
         var check = Snapshot.From(drive.Tree, drive.Check.TotalBytes, drive.Check.FreeBytes, drive.Check.TakenAt);
         _drives[Root] = drive with { Check = check };
         Settings.Snapshots.Save(check);
+        Chart.Forget();
         Galaxy.Forget();
         Show(drive.Tree.Nearest(_here.Path).Outer);
         Changed?.Invoke();
@@ -375,10 +377,14 @@ public partial class MapView : UserControl
     {
         if (!IsInitialized) return;
         var isList = ListChoice.IsChecked == true;
-        Galaxy.Visibility = CrumbBar.Visibility = isList ? Visibility.Collapsed : Visibility.Visible;
-        ListColumn.Width = isList ? new(1, GridUnitType.Star) : new(390);
+        CrumbBar.Visibility = isList ? Visibility.Collapsed : Visibility.Visible;
+        Chart.Visibility = ChartChoice.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        Galaxy.Visibility = GalaxyChoice.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        ListColumn.Width = isList ? new(1, GridUnitType.Star) : new(PanelWidth);
         GalaxyColumn.Width = isList ? new(0) : new(1, GridUnitType.Star);
-        BarWidth = new(isList ? WideBar : SmallBar);
+        // Only the one on show is kept up to date, so the other has to catch up.
+        if (_here is not null) Map.GoTo(_here);
+        Map.Pick(_picked?.Path);
         Describe(_picked);
     }
 
@@ -386,6 +392,8 @@ public partial class MapView : UserControl
     {
         var edge = Galaxy.Margin;
         Galaxy.Covered = new(SidePanel.ActualWidth - edge.Left, TopBar.ActualHeight - edge.Top, 0, BottomBar.ActualHeight + 12 - edge.Bottom);
+        // The chart fills its corners, so it also keeps clear of the path.
+        Chart.Covered = Galaxy.Covered with { Top = Galaxy.Covered.Top + CrumbBar.ActualHeight };
     }
 
     private void OnToggle(object sender, RoutedEventArgs e) => Toggle((FolderRow)((FrameworkElement)sender).DataContext);

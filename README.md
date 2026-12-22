@@ -5,8 +5,8 @@ A small Windows app that shows what is filling the disks, what grew overnight, a
 ## Use it
 
 - **Install or update:** run `.\install.ps1` in PowerShell. It builds the app, installs it for you only, and adds it to the Start menu.
-- **Explore:** the whole drive as a galaxy you fly through. Every folder is a world, and bigger means more space. It opens from the last saved check, so there is no waiting.
-- **List** (top right) hides the galaxy and gives the folders the full width.
+- **Explore:** the drive as a star chart. Each folder is a constellation, its stars are the biggest things inside, and a bigger star means more space. It opens from the last saved check, so there is no waiting.
+- **Galaxy** and **List** (top right) show the same thing as worlds you fly through, or as folders at full width.
 - **Overview:** how each drive is going, what grew, and one next step.
 - **Tidy:** folders older than your rules allow. Nothing moves until you press the button, and it goes to the Recycle Bin.
 
@@ -15,7 +15,7 @@ A small Windows app that shows what is filling the disks, what grew overnight, a
 | Do this | To |
 |---|---|
 | Click | Pick something, then use the buttons at the bottom |
-| Scroll | Zoom towards the pointer, or away from it |
+| Scroll | Zoom towards the pointer, or away from it. Keep going to enter a folder or leave it |
 | Drag | Move around |
 | Double-click | Fly in |
 | Backspace | Go up |
@@ -28,7 +28,7 @@ A small Windows app that shows what is filling the disks, what grew overnight, a
 
 A folder that is nearly all one subfolder (98% or more), like Steam's `common`, is skipped. Its contents show in the folder above.
 
-Worlds with a ring are folders you can go into. If animations are off in Windows, the app jumps instead of flying.
+On the star chart, the glowing sun is what you've picked, or the biggest thing there when you haven't picked anything. In the galaxy, worlds with a ring are folders you can go into. If animations are off in Windows, the app jumps instead of flying.
 
 ## Rules
 

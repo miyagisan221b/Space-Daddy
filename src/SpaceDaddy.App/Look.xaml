@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#F3F5FF" />
     <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#A9B0D0" />
-    <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#E6101429" />
+    <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#E6131A30" />
     <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#22C9D2FF" />
     <SolidColorBrush x:Key="Glass" Color="#14C9D2FF" />
     <SolidColorBrush x:Key="GlassHover" Color="#2AC9D2FF" />
@@ -11,6 +11,13 @@
         <GradientStop Color="#B3A5FF" Offset="0" />
         <GradientStop Color="#6FDCF7" Offset="1" />
     </LinearGradientBrush>
+
+    <Style x:Key="Glyph" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="0,0,9,0" />
+    </Style>
 
     <Style x:Key="FocusRing">
         <Setter Property="Control.Template">
@@ -82,6 +89,30 @@
                 <Setter Property="BorderBrush" Value="{StaticResource Aurora}" />
             </Trigger>
         </Style.Triggers>
+    </Style>
+
+    <!-- The same idea as words with a line under the chosen one, for switching what a list shows. -->
+    <Style x:Key="Underlined" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{StaticResource TextFillColorSecondaryBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Face" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="10,7">
+                        <ContentPresenter HorizontalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource TextFillColorPrimaryBrush}" /></Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource TextFillColorPrimaryBrush}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                            <Setter TargetName="Face" Property="BorderBrush" Value="#6D9BFF" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="FolderItem" TargetType="ListBoxItem">

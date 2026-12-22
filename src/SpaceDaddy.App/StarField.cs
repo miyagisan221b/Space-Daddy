@@ -65,20 +65,6 @@ public sealed class StarField : FrameworkElement
 
     protected override void OnRender(DrawingContext draw)
     {
-        var all = new Rect(RenderSize);
-        draw.DrawRectangle(Palette.Solid(232, 0.45, 0.045, 1), null, all);
-        draw.DrawRectangle(Cloud(265, 0.30, new(0.80, 0.18)), null, all);
-        draw.DrawRectangle(Cloud(195, 0.20, new(0.35, 0.95)), null, all);
-        draw.DrawRectangle(Cloud(330, 0.12, new(0.98, 0.85)), null, all);
-    }
-
-    private static Brush Cloud(double hue, double strength, Point centre)
-    {
-        var brush = new RadialGradientBrush { Center = centre, GradientOrigin = centre, RadiusX = 0.55, RadiusY = 0.7 };
-        brush.GradientStops.Add(new(Palette.Hsl(hue, 0.7, 0.4, strength), 0));
-        brush.GradientStops.Add(new(Palette.Hsl(hue, 0.7, 0.3, strength * 0.35), 0.5));
-        brush.GradientStops.Add(new(Palette.Hsl(hue, 0.7, 0.2, 0), 1));
-        brush.Freeze();
-        return brush;
+        draw.DrawImage(Nebula.Sky, new Rect(RenderSize));
     }
 }

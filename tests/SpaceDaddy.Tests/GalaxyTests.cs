@@ -42,7 +42,7 @@ public class GalaxyTests
     }
 
     [Fact]
-    public void Click_picks_and_double_click_opens() => OnWindowsThread(() =>
+    public void Click_picks_and_double_click_opens() => Sta.Run(() =>
     {
         var galaxy = GalaxyOf(Drive(), new Size(900, 700));
         var seen = Seen(galaxy);
@@ -58,7 +58,7 @@ public class GalaxyTests
     });
 
     [Fact]
-    public void Zooming_in_and_out_changes_which_folder_you_are_in() => OnWindowsThread(() =>
+    public void Zooming_in_and_out_changes_which_folder_you_are_in() => Sta.Run(() =>
     {
         var galaxy = GalaxyOf(Drive(), new Size(900, 700));
         var arrived = new List<string>();
@@ -72,7 +72,7 @@ public class GalaxyTests
     });
 
     [Fact]
-    public void Can_fly_between_any_two_folders() => OnWindowsThread(() =>
+    public void Can_fly_between_any_two_folders() => Sta.Run(() =>
     {
         var drive = Drive();
         var galaxy = GalaxyOf(drive, new Size(900, 700));
@@ -87,7 +87,7 @@ public class GalaxyTests
     });
 
     [Fact]
-    public void Hiding_the_galaxy_and_bringing_it_back_keeps_your_place() => OnWindowsThread(() =>
+    public void Hiding_the_galaxy_and_bringing_it_back_keeps_your_place() => Sta.Run(() =>
     {
         var drive = Drive();
         var galaxy = GalaxyOf(drive, new Size(1300, 700));
@@ -112,13 +112,13 @@ public class GalaxyTests
     });
 
     [Fact]
-    public void Draws_at_any_size_without_crashing() => OnWindowsThread(() =>
+    public void Draws_at_any_size_without_crashing() => Sta.Run(() =>
     {
         foreach (var size in new[] { new Size(1600, 900), new Size(40, 30), new Size(5, 5), new Size(0, 0) }) GalaxyOf(Drive(), size);
     });
 
     [Fact]
-    public void The_sky_can_be_created() => OnWindowsThread(() => new StarField().UpdateLayout());
+    public void The_sky_can_be_created() => Sta.Run(() => new StarField().UpdateLayout());
 
     [Theory]
     [InlineData(@"C:\Windows\Temp", true)]
@@ -168,25 +168,5 @@ public class GalaxyTests
         // WPF only reports the new size, and draws for it, once layout has finished.
         galaxy.UpdateLayout();
         return galaxy;
-    }
-
-    private static void OnWindowsThread(Action test)
-    {
-        Exception? problem = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                test();
-            }
-            catch (Exception e)
-            {
-                problem = e;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        Assert.True(problem is null, problem?.ToString());
     }
 }

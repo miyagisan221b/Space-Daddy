@@ -29,6 +29,7 @@ public sealed class FolderRow(Spot spot, int depth = 0, bool canOpen = false, bo
     public bool CanOpen { get; } = canOpen;
     public Thickness Indent => new(18 * Depth, 0, 0, 0);
     public double Share => Math.Clamp(Spot.Percent / 100, 0.004, 1);
+    public string PercentText => Spot.Percent < 1 ? "under 1%" : $"{Spot.Percent:0}%";
     public string Arrow => !CanOpen ? "" : IsOpen ? "\uE70D" : "\uE76C";
     public string Spoken => $"{Spot.Spoken}{(CanOpen ? IsOpen ? ", open" : ", closed" : "")}";
 

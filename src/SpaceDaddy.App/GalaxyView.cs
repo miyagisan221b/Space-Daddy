@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -11,15 +10,13 @@ namespace SpaceDaddy.App;
 /// A drive as a galaxy you fly through. Every folder is a circle of radius 1 in its own coordinates, holding its own star system,
 /// so you can zoom from the whole drive to one file without losing precision. The list beside it does the same job for keyboards and screen readers.
 /// </summary>
-public sealed class GalaxyView : FrameworkElement
+public sealed class GalaxyView : FrameworkElement, ISkyMap
 {
     private const double FitShare = 0.98;
     private const double OpensAt = 55;
     private const double OpenBy = 125;
     private const double DustFrom = 110;
     private const double EasiestToHit = 8;
-    private static readonly Typeface Regular = new(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-    private static readonly Typeface Bold = new(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
     private static readonly Geometry RingBack = HalfRing(SweepDirection.Clockwise);
     private static readonly Geometry RingFront = HalfRing(SweepDirection.Counterclockwise);
 
@@ -27,13 +24,12 @@ public sealed class GalaxyView : FrameworkElement
     private readonly record struct Leg(Camera To, double Seconds);
     private readonly record struct Drawn(Spot Spot, double X, double Y, double R);
     private readonly record struct Label(string Name, string Size, double X, double Y, double R, bool IsTitle, double Alpha);
-    private sealed record Written(Drawing Drawing, double Width, double Height);
     private enum Look { Glow, World, Star, Shell }
 
     private readonly Dictionary<FolderNode, StarSystem> _systems = [];
     private readonly Dictionary<(Look, int, int), Brush> _brushes = [];
     private readonly Dictionary<(int, int), Pen> _pens = [];
-    private readonly Dictionary<(string, int, bool, int), Written> _texts = [];
+    private readonly Lettering _lettering;
     private readonly List<Drawn> _drawn = [];
     private readonly List<Label> _labels = [];
     private readonly Queue<Leg> _route = new();
@@ -56,6 +52,7 @@ public sealed class GalaxyView : FrameworkElement
 
     public GalaxyView()
     {
+        _lettering = new(this);
         ClipToBounds = true;
         IsVisibleChanged += (_, _) =>
         {
@@ -69,10 +66,8 @@ public sealed class GalaxyView : FrameworkElement
     public event Action<Spot>? Opened;
     public event Action<Spot?>? Hovered;
 
-    /// <summary>You flew somewhere by zooming or dragging.</summary>
     public event Action<FolderNode>? Arrived;
 
-    /// <summary>How hard you're flying: positive in, negative out, 0 at rest.</summary>
     public event Action<double>? Rushing;
 
     /// <summary>How much of each edge has panels over it. The galaxy still shows behind them, but centres itself in the clear part.</summary>
@@ -94,7 +89,6 @@ public sealed class GalaxyView : FrameworkElement
 
     private bool CanAnimate => IsVisible && SystemParameters.ClientAreaAnimation;
 
-    /// <summary>Call after folders change, so everything is laid out again.</summary>
     public void Forget()
     {
         _systems.Clear();
@@ -544,8 +538,8 @@ public sealed class GalaxyView : FrameworkElement
         {
             if (label.IsTitle && label.R > 0.8 * Fit) continue;
             var size = label.R > 110 ? 16 : label.R > 45 ? 14 : 12;
-            var name = Text(label.Name, size, true, label.Alpha);
-            var bytes = Text(label.Size, Math.Min(size, 13), false, label.Alpha);
+            var name = _lettering.Of(label.Name, size, true, label.Alpha);
+            var bytes = _lettering.Of(label.Size, Math.Min(size, 13), false, label.Alpha);
             var (w, h) = (Math.Max(name.Width, bytes.Width), name.Height + bytes.Height);
             var isInside = !label.IsTitle && label.R > 24 && w < 1.8 * label.R;
             var above = label.Y - label.R - h - 2;
@@ -554,35 +548,9 @@ public sealed class GalaxyView : FrameworkElement
             if (room.IsEmpty) continue;
             taken.Add(room);
             var top = room.Top;
-            Write(draw, name, label.X, top);
-            Write(draw, bytes, label.X, top + name.Height);
+            Lettering.Write(draw, name, label.X - name.Width / 2, top);
+            Lettering.Write(draw, bytes, label.X - bytes.Width / 2, top + name.Height);
         }
-    }
-
-    private static void Write(DrawingContext draw, Written text, double centre, double top)
-    {
-        draw.PushTransform(new TranslateTransform(centre - text.Width / 2, top));
-        draw.DrawDrawing(text.Drawing);
-        draw.Pop();
-    }
-
-    // Kept ready-made with a dark edge, because working that out for every label on every frame would make flying stutter.
-    private Written Text(string text, int size, bool isBold, double alpha)
-    {
-        var level = (int)Math.Ceiling(4 * alpha);
-        if (_texts.TryGetValue((text, size, isBold, level), out var known)) return known;
-        if (_texts.Count > 2000) _texts.Clear();
-
-        var words = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, isBold ? Bold : Regular, size,
-            Palette.Solid(230, 0.6, isBold ? 0.98 : 0.86, level / 4.0), VisualTreeHelper.GetDpi(this).PixelsPerDip) { MaxTextWidth = 190, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
-        var drawing = new DrawingGroup();
-        using (var draw = drawing.Open())
-        {
-            draw.DrawGeometry(null, new Pen(Palette.Solid(232, 0.5, 0.04, 0.75), 3) { LineJoin = PenLineJoin.Round }, words.BuildGeometry(new Point()));
-            draw.DrawText(words, new Point());
-        }
-        drawing.Freeze();
-        return _texts[(text, size, isBold, level)] = new(drawing, words.Width, words.Height);
     }
 
     private Pen Rim(double hue, double alpha)

@@ -11,6 +11,7 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Logo.png" />
     <ProjectReference Include="..\SpaceDaddy.Core\SpaceDaddy.Core.csproj" />
   </ItemGroup>
 </Project>
