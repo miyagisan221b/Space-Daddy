@@ -3,14 +3,14 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
-    <AssemblyName>DiscoDaddy</AssemblyName>
-    <RootNamespace>DiscoDaddy.App</RootNamespace>
-    <Product>Disco Daddy</Product>
-    <ApplicationIcon>DiscoDaddy.ico</ApplicationIcon>
+    <AssemblyName>SpaceDaddy</AssemblyName>
+    <RootNamespace>SpaceDaddy.App</RootNamespace>
+    <Product>Space Daddy</Product>
+    <ApplicationIcon>SpaceDaddy.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\DiscoDaddy.Core\DiscoDaddy.Core.csproj" />
+    <ProjectReference Include="..\SpaceDaddy.Core\SpaceDaddy.Core.csproj" />
   </ItemGroup>
 </Project>

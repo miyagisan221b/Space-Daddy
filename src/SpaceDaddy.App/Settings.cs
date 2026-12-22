@@ -1,15 +1,15 @@
 using System.IO;
 using System.Text.Json;
-using DiscoDaddy.Core;
+using SpaceDaddy.Core;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 public sealed record Settings(string[] Drives, KeepRule[] Rules)
 {
     private const long MediaDriveSize = 8L * 1024 * 1024 * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
 
-    public static string Home { get; } = Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Disco Daddy")).FullName;
+    public static string Home { get; } = Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Space Daddy")).FullName;
 
     public static string File { get; } = Path.Combine(Home, "settings.json");
 

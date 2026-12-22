@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 /// <summary>The night sky behind the whole window. It only moves when you do.</summary>
 public sealed class StarField : FrameworkElement

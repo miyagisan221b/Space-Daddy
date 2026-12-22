@@ -1,8 +1,8 @@
 using System.Windows;
-using DiscoDaddy.App;
-using DiscoDaddy.Core;
+using SpaceDaddy.App;
+using SpaceDaddy.Core;
 
-namespace DiscoDaddy.Tests;
+namespace SpaceDaddy.Tests;
 
 public class GalaxyTests
 {

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 public static class RecycleBin
 {

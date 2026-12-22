@@ -1,18 +1,18 @@
 using System.Diagnostics;
 using System.IO;
 using System.Security;
-using DiscoDaddy.Core;
+using SpaceDaddy.Core;
 using Microsoft.Win32;
 using Windows.Data.Xml.Dom;
 using Windows.UI.Notifications;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 public static class NightWatch
 {
     public const string Argument = "--watch";
-    private const string TaskName = "Disco Daddy nightly check";
-    private const string AppId = "D20.DiscoDaddy";
+    private const string TaskName = "Space Daddy nightly check";
+    private const string AppId = "D20.SpaceDaddy";
     private const long BigNight = 20L * 1024 * 1024 * 1024;
 
     public static async Task RunAsync()
@@ -75,7 +75,7 @@ public static class NightWatch
     private static string TaskXml() => $"""
         <?xml version="1.0" encoding="UTF-16"?>
         <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-          <RegistrationInfo><Description>Notes how big folders are each night, so Disco Daddy can show what grew. Never deletes anything.</Description></RegistrationInfo>
+          <RegistrationInfo><Description>Notes how big folders are each night, so Space Daddy can show what grew. Never deletes anything.</Description></RegistrationInfo>
           <Triggers><CalendarTrigger><StartBoundary>2026-01-01T03:45:00</StartBoundary><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>
           <Settings>
             <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
@@ -90,7 +90,7 @@ public static class NightWatch
 
     private static void Tell((int Rank, string Title, string Detail) worry)
     {
-        using (var key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\AppUserModelId\{AppId}")) key.SetValue("DisplayName", "Disco Daddy");
+        using (var key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\AppUserModelId\{AppId}")) key.SetValue("DisplayName", "Space Daddy");
 
         var xml = new XmlDocument();
         xml.LoadXml($"<toast><visual><binding template=\"ToastGeneric\"><text>{SecurityElement.Escape(worry.Title)}</text><text>{SecurityElement.Escape(worry.Detail)}</text></binding></visual><audio silent=\"true\"/></toast>");

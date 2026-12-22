@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Windows;
-using DiscoDaddy.Core;
+using SpaceDaddy.Core;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 public sealed record Body(Spot Spot, double X, double Y, double R);
 

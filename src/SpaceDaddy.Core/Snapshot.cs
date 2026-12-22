@@ -1,7 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json;
 
-namespace DiscoDaddy.Core;
+namespace SpaceDaddy.Core;
 
 /// <param name="Files">Files of BigFile.Smallest or more. Missing from checks saved before version 2.</param>
 public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBytes, long FreeBytes, Dictionary<string, long> Folders, Dictionary<string, long>? Files = null)

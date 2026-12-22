@@ -1,4 +1,4 @@
-namespace DiscoDaddy.Core;
+namespace SpaceDaddy.Core;
 
 public readonly record struct Circle(double X, double Y, double R);
 

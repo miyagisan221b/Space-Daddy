@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 /// <summary>A thin ring that fills up as a drive does.</summary>
 public sealed class Gauge : FrameworkElement

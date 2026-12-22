@@ -1,4 +1,4 @@
-# Disco Daddy
+# Space Daddy
 
 A small Windows app that shows what is filling the disks, what grew overnight, and what is safe to clear.
 
@@ -32,7 +32,7 @@ Worlds with a ring are folders you can go into. If animations are off in Windows
 
 ## Rules
 
-Rules live in `%LOCALAPPDATA%\Disco Daddy\settings.json`. "Change the rules" on the Tidy screen opens it.
+Rules live in `%LOCALAPPDATA%\Space Daddy\settings.json`. "Change the rules" on the Tidy screen opens it.
 
 A rule looks at the folders directly inside `Folder` whose name matches `Match`. It offers one for clearing only when nothing inside it has been written for `KeepDays` days. Names in `AlwaysKeep` are never offered.
 
@@ -47,6 +47,6 @@ A rule looks at the folders directly inside `Folder` whose name matches `Match`.
 
 ## Develop
 
-- `src/DiscoDaddy.Core`: scanning, saved checks, growth, forecast, rules. No UI.
-- `src/DiscoDaddy.App`: the WPF app. `DiscoDaddy.exe --watch` is the nightly check.
-- `dotnet test tests/DiscoDaddy.Tests`
+- `src/SpaceDaddy.Core`: scanning, saved checks, growth, forecast, rules. No UI.
+- `src/SpaceDaddy.App`: the WPF app. `SpaceDaddy.exe --watch` is the nightly check.
+- `dotnet test tests/SpaceDaddy.Tests`

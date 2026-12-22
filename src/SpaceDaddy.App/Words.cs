@@ -1,6 +1,6 @@
-using DiscoDaddy.Core;
+using SpaceDaddy.Core;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 public static class Words
 {

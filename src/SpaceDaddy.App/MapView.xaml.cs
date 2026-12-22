@@ -7,9 +7,9 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using DiscoDaddy.Core;
+using SpaceDaddy.Core;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 public sealed record DriveChip(string Root, string Letter, string FreeText, double UsedPercent, Brush Colour, bool IsHere)
 {
@@ -314,7 +314,7 @@ public partial class MapView : UserControl
     private void MoveToBin(Spot spot)
     {
         if (spot.Path is not { } path || spot.IsProtected || Window.GetWindow(this) is not { } window) return;
-        if (MessageBox.Show(window, $"Move {spot.Name} ({Words.Size(spot.Bytes)}) to the Recycle Bin?\n\n{path}\n\nYou can put it back until you empty the bin.", "Disco Daddy", MessageBoxButton.OKCancel, MessageBoxImage.None, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(window, $"Move {spot.Name} ({Words.Size(spot.Bytes)}) to the Recycle Bin?\n\n{path}\n\nYou can put it back until you empty the bin.", "Space Daddy", MessageBoxButton.OKCancel, MessageBoxImage.None, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
 
         RecycleBin.Send(new WindowInteropHelper(window).Handle, [path]);
         if (Directory.Exists(path) || File.Exists(path))

@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Media;
-using DiscoDaddy.Core;
+using SpaceDaddy.Core;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 public sealed record DriveRow(string Root, string Name, string FreeText, double UsedPercent, string Verdict, Brush Colour)
 {

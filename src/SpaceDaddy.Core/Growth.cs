@@ -1,4 +1,4 @@
-namespace DiscoDaddy.Core;
+namespace SpaceDaddy.Core;
 
 public sealed record Change(string Path, long Bytes)
 {

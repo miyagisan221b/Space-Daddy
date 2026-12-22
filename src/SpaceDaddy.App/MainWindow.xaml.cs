@@ -5,9 +5,9 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
-using DiscoDaddy.Core;
+using SpaceDaddy.Core;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 public partial class MainWindow : Window
 {
@@ -44,7 +44,7 @@ public partial class MainWindow : Window
         {
             OverviewTab.IsChecked = true;
             Headline.Text = "The settings file has a typo";
-            Subline.Text = "Nothing is lost. Fix it or delete it, then open Disco Daddy again.";
+            Subline.Text = "Nothing is lost. Fix it or delete it, then open Space Daddy again.";
             SuggestNext(Settings.File, "Open the file", () => Launch(Settings.File));
             return;
         }

@@ -3,9 +3,9 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
-using DiscoDaddy.Core;
+using SpaceDaddy.Core;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 /// <summary>
 /// A drive as a galaxy you fly through. Every folder is a circle of radius 1 in its own coordinates, holding its own star system,

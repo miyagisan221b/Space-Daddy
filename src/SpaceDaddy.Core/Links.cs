@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DiscoDaddy.Core;
+namespace SpaceDaddy.Core;
 
 public static partial class Links
 {

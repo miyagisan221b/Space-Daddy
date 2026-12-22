@@ -1,4 +1,4 @@
-namespace DiscoDaddy.Core;
+namespace SpaceDaddy.Core;
 
 public enum Mood { Fine, Watch, Act }
 

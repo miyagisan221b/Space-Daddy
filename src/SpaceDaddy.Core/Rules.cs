@@ -1,6 +1,6 @@
 using System.IO.Enumeration;
 
-namespace DiscoDaddy.Core;
+namespace SpaceDaddy.Core;
 
 /// <summary>Folders directly inside Folder whose name matches, untouched for KeepDays, may be offered for clearing.</summary>
 public sealed record KeepRule(string Name, string Folder, string Match, int KeepDays, string[] AlwaysKeep);

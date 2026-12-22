@@ -1,11 +1,11 @@
 using System.Diagnostics;
-using DiscoDaddy.Core;
+using SpaceDaddy.Core;
 
-namespace DiscoDaddy.Tests;
+namespace SpaceDaddy.Tests;
 
 public sealed class TempFolder : IDisposable
 {
-    public string Path { get; } = Directory.CreateTempSubdirectory("disco-").FullName;
+    public string Path { get; } = Directory.CreateTempSubdirectory("space-").FullName;
 
     public void File(string relative, int bytes, DateTime? touched = null)
     {

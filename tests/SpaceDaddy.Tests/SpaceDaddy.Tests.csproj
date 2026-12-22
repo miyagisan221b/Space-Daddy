@@ -8,8 +8,8 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
-    <ProjectReference Include="..\..\src\DiscoDaddy.Core\DiscoDaddy.Core.csproj" />
-    <ProjectReference Include="..\..\src\DiscoDaddy.App\DiscoDaddy.App.csproj" />
+    <ProjectReference Include="..\..\src\SpaceDaddy.Core\SpaceDaddy.Core.csproj" />
+    <ProjectReference Include="..\..\src\SpaceDaddy.App\SpaceDaddy.App.csproj" />
     <Using Include="System.IO" />
     <Using Include="Xunit" />
   </ItemGroup>

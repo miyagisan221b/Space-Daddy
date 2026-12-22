@@ -1,7 +1,7 @@
 using System.IO;
 using System.Windows;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 public partial class App : Application
 {

@@ -1,8 +1,8 @@
 using System.IO;
 using System.Windows.Media;
-using DiscoDaddy.Core;
+using SpaceDaddy.Core;
 
-namespace DiscoDaddy.App;
+namespace SpaceDaddy.App;
 
 /// <summary>One thing that takes up space: a folder, a big file, or a leftover total with no path.</summary>
 public sealed record Spot(string Name, long Bytes, double Percent, double Hue, FolderNode? Folder = null, FolderNode? Owner = null, BigFile? File = null)

@@ -1,7 +1,7 @@
 using System.IO.Enumeration;
 using System.Threading.Channels;
 
-namespace DiscoDaddy.Core;
+namespace SpaceDaddy.Core;
 
 public sealed record ScanProgress(long Files, long Bytes);
 
