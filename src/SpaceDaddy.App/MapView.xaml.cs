@@ -25,6 +25,8 @@ public partial class MapView : UserControl
 
     private sealed record Drive(Snapshot Check, FolderNode Tree);
 
+    private static Task<Drive?>? _early;
+
     private readonly HashSet<string> _openFolders = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Drive> _drives = new(StringComparer.OrdinalIgnoreCase);
     private readonly Stack<string> _back = new();
@@ -69,6 +71,11 @@ public partial class MapView : UserControl
 
     private string? Root => _here is null ? null : Path.GetPathRoot(_here.Path);
 
+    /// <summary>Starts reading the first drive's saved check before there is a window to show it in.</summary>
+    public static void ReadEarly() => _early = Task.Run(() => File.Exists(Settings.File) && Settings.Load().ReadyDrives().FirstOrDefault() is { } first ? Read(first.Name) : null);
+
+    private static Drive? Read(string root) => Settings.Snapshots.Load(root, 1).FirstOrDefault() is { } saved ? new(saved, saved.ToTree()) : null;
+
     public async Task StartAsync(IEnumerable<string> roots)
     {
         _roots = [.. roots];
@@ -89,7 +96,10 @@ public partial class MapView : UserControl
         var root = Path.GetPathRoot(path) ?? path;
         if (!_drives.ContainsKey(root))
         {
-            if (await Task.Run(() => Settings.Snapshots.Load(root, 1).FirstOrDefault()) is { } saved) _drives[root] = new(saved, saved.ToTree());
+            var early = _early;
+            _early = null;
+            if (early is { IsFaulted: false } && await early is { } ready && ready.Check.Drive.Equals(root, StringComparison.OrdinalIgnoreCase)) _drives[root] = ready;
+            else if (await Task.Run(() => Read(root)) is { } saved) _drives[root] = saved;
             else if (await ScanDriveAsync(root) is null)
             {
                 ShowChips();

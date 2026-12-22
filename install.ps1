@@ -5,7 +5,8 @@ $exe = Join-Path $target 'SpaceDaddy.exe'
 
 if (Get-Process SpaceDaddy -ErrorAction SilentlyContinue | Where-Object Path -eq $exe) { throw 'Close Space Daddy first, then run this again.' }
 
-dotnet publish (Join-Path $PSScriptRoot 'src\SpaceDaddy.App') -c Release -o $target --nologo -v q
+# ReadyToRun prepares the code now, so Windows doesn't have to do it at every launch.
+dotnet publish (Join-Path $PSScriptRoot 'src\SpaceDaddy.App') -c Release -r win-x64 --self-contained false -p:PublishReadyToRun=true -o $target --nologo -v q
 if ($LASTEXITCODE) { throw 'The build failed. Nothing else was changed.' }
 
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Space Daddy.lnk'))

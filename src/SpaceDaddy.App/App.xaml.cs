@@ -10,6 +10,9 @@ public partial class App : Application
         base.OnStartup(e);
         if (!e.Args.Contains(NightWatch.Argument))
         {
+            // Building the window takes a while, so the slow jobs that don't need it start first and run alongside.
+            _ = Task.Run(() => Nebula.Sky);
+            MapView.ReadEarly();
             MainWindow = new MainWindow();
             MainWindow.Show();
             return;

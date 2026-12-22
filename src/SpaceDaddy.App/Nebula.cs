@@ -15,8 +15,11 @@ public static class Nebula
     private static readonly double[]?[] Shapes = new double[WispKinds][];
     private static readonly Dictionary<(int, int), ImageSource> Wisps = [];
 
+    // Painted on first use. Doing it while this class is still being set up would leave the helper threads waiting for that to finish, forever.
+    private static readonly Lazy<ImageSource> LazySky = new(MakeSky);
+
     /// <summary>The far background, meant to be stretched over the whole window.</summary>
-    public static ImageSource Sky { get; } = MakeSky();
+    public static ImageSource Sky => LazySky.Value;
 
     /// <summary>A cloud in one colour, fading out before its edges.</summary>
     public static ImageSource Wisp(double hue, int kind)
@@ -31,7 +34,8 @@ public static class Nebula
     private static double[] MakeShape(int kind)
     {
         var shape = new double[WispSize * WispSize];
-        for (var y = 0; y < WispSize; y++)
+        Parallel.For(0, WispSize, y =>
+        {
             for (var x = 0; x < WispSize; x++)
             {
                 var (u, v) = (2.0 * x / WispSize - 1, 2.0 * y / WispSize - 1);
@@ -39,12 +43,14 @@ public static class Nebula
                 var bend = Layers(u * 1.6 + 40 * kind, v * 1.6 + 9);
                 shape[y * WispSize + x] = 0.62 * edge * edge * (0.22 + 1.5 * Math.Pow(Math.Max(0, Layers(u * 2.6 + 2.2 * bend + 17 * kind, v * 2.6 + 2.2 * bend) - 0.34), 1.25) * 1.9);
             }
+        });
         return shape;
     }
 
     private static ImageSource MakeSky()
     {
-        var grain = new Random(3);
+        var random = new Random(3);
+        double[] grain = [.. Enumerable.Range(0, SkyWidth * SkyHeight).Select(_ => random.NextDouble() - 0.5)];
         return Picture(SkyWidth, SkyHeight, (x, y) =>
         {
             var (u, v) = (3.2 * x / SkyWidth, 2.0 * y / SkyHeight);
@@ -53,7 +59,7 @@ public static class Nebula
             var warm = Math.Clamp((Layers(u * 0.8 + 30, v * 0.8 + 30) - 0.38) * 3.2, 0, 1);
             var shade = Math.Clamp(gas * 0.55, 0, 1);
             // A little grain hides the steps between such dark colours.
-            var speck = grain.NextDouble() - 0.5;
+            var speck = grain[y * SkyWidth + x];
             return (Level(8, 26 + 72 * warm), Level(12, 60 - 22 * warm), Level(27, 118), 1);
 
             byte Level(double dark, double bright) => (byte)Math.Clamp(dark + (bright - dark) * shade + speck * 2.4, 0, 255);
@@ -63,7 +69,8 @@ public static class Nebula
     private static ImageSource Picture(int width, int height, Func<int, int, (byte R, byte G, byte B, double A)> paint)
     {
         var pixels = new byte[width * height * 4];
-        for (var y = 0; y < height; y++)
+        Parallel.For(0, height, y =>
+        {
             for (var x = 0; x < width; x++)
             {
                 var (r, g, b, a) = paint(x, y);
@@ -71,6 +78,7 @@ public static class Nebula
                 var i = 4 * (y * width + x);
                 (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = ((byte)(b * a), (byte)(g * a), (byte)(r * a), (byte)(255 * a));
             }
+        });
         var picture = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
         picture.Freeze();
         return picture;

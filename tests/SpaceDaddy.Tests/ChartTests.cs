@@ -105,6 +105,10 @@ public class ChartTests
     });
 
     [Fact]
+    public async Task Clouds_get_painted_without_locking_up() =>
+        await Task.Run(() => (Nebula.Sky, Nebula.Wisp(200, 1))).WaitAsync(TimeSpan.FromSeconds(20));
+
+    [Fact]
     public void Removed_folders_leave_the_chart() => Sta.Run(() =>
     {
         var drive = Drive();
