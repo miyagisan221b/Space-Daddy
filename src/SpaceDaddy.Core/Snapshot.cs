@@ -4,7 +4,8 @@ using System.Text.Json;
 namespace SpaceDaddy.Core;
 
 /// <param name="Files">Files of BigFile.Smallest or more. Missing from checks saved before version 2.</param>
-public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBytes, long FreeBytes, Dictionary<string, long> Folders, Dictionary<string, long>? Files = null)
+/// <param name="FileCount">How many files there were, so the next check can say how far along it is. 0 when not known.</param>
+public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBytes, long FreeBytes, Dictionary<string, long> Folders, Dictionary<string, long>? Files = null, long FileCount = 0)
 {
     public const long SmallestFolder = 20L * 1024 * 1024;
 
@@ -13,7 +14,7 @@ public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBy
         var folders = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         var files = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         Collect(root, folders, files);
-        return new(root.Path, takenAt, totalBytes, freeBytes, folders, files);
+        return new(root.Path, takenAt, totalBytes, freeBytes, folders, files, root.FileCount);
     }
 
     /// <summary>Lets a saved check be browsed straight away. Smaller folders and files are only in their parent's total.</summary>
@@ -46,6 +47,8 @@ public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBy
 public sealed class SnapshotStore(string folder)
 {
     private const int KeepPerDrive = 90;
+
+    public bool IsEmpty => !Directory.Exists(folder) || !Directory.EnumerateFiles(folder, "*.json.gz", SearchOption.AllDirectories).Any();
 
     /// <summary>Saving with the same TakenAt replaces that check.</summary>
     public void Save(Snapshot snapshot)

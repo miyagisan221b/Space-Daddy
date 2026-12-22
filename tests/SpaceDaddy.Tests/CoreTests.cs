@@ -37,6 +37,7 @@ public class ScannerTests
 
         Assert.Equal(60, root.TotalBytes);
         Assert.Equal(3, root.FileCount);
+        Assert.Equal(3, Snapshot.From(root, 1, 1, DateTimeOffset.Now).FileCount);
         Assert.Equal(50, Assert.Single(root.Children).TotalBytes);
     }
 
@@ -158,6 +159,26 @@ public class GrowthTests
     }
 
     [Fact]
+    public void Removed_things_can_go_back_on_the_map()
+    {
+        var tree = (Snap(0, 400, (@"C:\", 100), (@"C:\Code", 50), (@"C:\Code\Game", 20)) with { Files = new() { [@"C:\Code\film.mkv"] = 5 * GB } }).ToTree();
+        var code = Assert.Single(tree.Children);
+        var game = Assert.Single(code.Children);
+        var film = Assert.Single(code.BigFiles);
+        code.Remove(game);
+        code.Remove(film);
+        Assert.Equal(75 * GB, tree.TotalBytes);
+
+        code.Return(game);
+        code.Return(film);
+        code.Return(game);
+
+        Assert.Equal(100 * GB, tree.TotalBytes);
+        Assert.Equal(@"C:\Code\Game", Assert.Single(code.Children).Path);
+        Assert.Single(code.BigFiles);
+    }
+
+    [Fact]
     public void A_saved_check_can_be_browsed()
     {
         var tree = Snap(0, 400, (@"C:\", 100), (@"C:\Code", 50), (@"C:\Code\Game", 20)).ToTree();
@@ -195,6 +216,43 @@ public class RuleTests
 
         Assert.Single(RuleFinder.Find([new("ok", temp.Path, "*", 30)], DateTime.Now));
         Assert.Empty(RuleFinder.Find([new("typo", temp.Path, "*", 0)], DateTime.Now));
+    }
+
+    [Theory]
+    [InlineData("", "*", 7)]
+    [InlineData("Downloads", "*", 7)]
+    [InlineData(@"\\?\C:\Stuff", "*", 7)]
+    [InlineData(@"C:\Stuff", "", 7)]
+    [InlineData(@"C:\Stuff", null, 7)]
+    [InlineData(@"C:\Stuff", "*", 0)]
+    [InlineData(@"C:\Stuff", "*", int.MaxValue)]
+    [InlineData(@"C:\", "*", 7)]
+    [InlineData(@"C:\Stuff\..", "**", 7)]
+    [InlineData(@"C:\Stuff\..\Windows\Temp", "*", 7)]
+    [InlineData("C:/Windows/", "old*", 7)]
+    public void Says_what_is_wrong_with_a_rule_and_never_uses_it(string folder, string? match, int days)
+    {
+        var rule = new KeepRule("odd", folder, match!, days);
+
+        Assert.NotNull(rule.Problem());
+        Assert.Empty(RuleFinder.Find([rule], DateTime.Now.AddYears(50)));
+    }
+
+    [Fact]
+    public void A_whole_user_folder_is_too_much_but_part_of_it_is_fine()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        Assert.NotNull(new KeepRule("all", home + @"\", "*", 7).Problem());
+        Assert.Null(new KeepRule("some", home, "backup-*", 7).Problem());
+        Assert.Null(new KeepRule("inside", Path.Combine(home, "Downloads"), "*", 7).Problem());
+    }
+
+    [Fact]
+    public void A_folder_that_cannot_be_read_is_skipped()
+    {
+        // Windows keeps this one to itself on every PC.
+        var locked = Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "System Volume Information");
+        Assert.Empty(RuleFinder.Find([new("locked", locked, "a*", 7)], DateTime.Now));
     }
 
     [Fact]

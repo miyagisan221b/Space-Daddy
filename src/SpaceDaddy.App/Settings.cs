@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using SpaceDaddy.Core;
 
@@ -7,23 +8,47 @@ namespace SpaceDaddy.App;
 public sealed record Settings(string[] Drives, KeepRule[] Rules)
 {
     private const long MediaDriveSize = 8L * 1024 * 1024 * 1024 * 1024;
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    public static string Home { get; } = Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Space Daddy")).FullName;
+    /// <summary>Set SPACE_DADDY_HOME to try things out without touching the real settings and history.</summary>
+    public static string Home { get; } = Directory.CreateDirectory(Environment.GetEnvironmentVariable("SPACE_DADDY_HOME") is { Length: > 0 } other ? other
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Space Daddy")).FullName;
 
     public static string File { get; } = Path.Combine(Home, "settings.json");
 
     public static SnapshotStore Snapshots { get; } = new(Path.Combine(Home, "snapshots"));
 
-    public static Settings Load()
+    public static Settings Load(string? file = null)
     {
-        if (System.IO.File.Exists(File) && JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(File), Json) is { } saved)
+        file ??= File;
+        if (System.IO.File.Exists(file) && JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(file), Json) is { } saved)
             return new(saved.Drives ?? [], saved.Rules ?? []);
 
         // Very large drives are media stores: slow to read and not what fills up overnight.
         var fresh = new Settings([.. DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true } && d.TotalSize < MediaDriveSize).Select(d => d.Name)], []);
-        System.IO.File.WriteAllText(File, JsonSerializer.Serialize(fresh, Json));
+        fresh.Save(file);
         return fresh;
+    }
+
+    public void Save(string? file = null)
+    {
+        file ??= File;
+        // In two steps, so a crash halfway can't leave half a file.
+        var half = file + ".new";
+        System.IO.File.WriteAllText(half, JsonSerializer.Serialize(this, Json));
+        System.IO.File.Move(half, file, true);
+    }
+
+    /// <summary>Adds, changes or removes one rule, keeping the others in order.</summary>
+    /// <param name="old">The name it has now. Null for a new rule.</param>
+    /// <param name="rule">Null to remove it.</param>
+    public Settings WithRule(string? old, KeepRule? rule)
+    {
+        var rules = Rules.ToList();
+        var at = old is null ? -1 : rules.FindIndex(r => r.Name == old);
+        if (at >= 0) rules.RemoveAt(at);
+        if (rule is not null) rules.Insert(at >= 0 ? at : rules.Count, rule);
+        return this with { Rules = [.. rules] };
     }
 
     public IEnumerable<DriveInfo> ReadyDrives() => Drives.Select(d => new DriveInfo(d)).Where(d => d.IsReady);

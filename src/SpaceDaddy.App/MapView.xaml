@@ -14,11 +14,12 @@
             <Setter Property="Padding" Value="0" />
             <Setter Property="Margin" Value="0,0,6,0" />
         </Style>
-        <ContextMenu x:Key="Actions">
+        <ContextMenu x:Key="Actions" Opened="OnActions">
             <MenuItem Header="Go in" InputGestureText="Double-click" Click="OnGoIn" />
             <MenuItem Header="Show in Explorer" Click="OnExplorer" />
             <MenuItem Header="Copy path" Click="OnCopy" />
             <Separator />
+            <MenuItem Header="Only keep recent folders in here" Tag="Rule" Click="OnRule" />
             <MenuItem Header="Move to Recycle Bin" InputGestureText="Delete" Click="OnBin" />
         </ContextMenu>
     </UserControl.Resources>

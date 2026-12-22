@@ -31,7 +31,7 @@ The app isn't signed, so an antivirus may be suspicious of a fresh build.
   - **Galaxy:** folders as worlds you fly through. A ring means you can go in.
   - **List:** folders at full width, with no picture.
 - **Overview:** how each drive is going, what grew, and one next step.
-- **Tidy:** folders older than [your rules](#rules) allow.
+- **Tidy:** folders older than [your rules](#rules) allow, and the rules themselves.
 
 | Do this | To |
 |---|---|
@@ -39,12 +39,13 @@ The app isn't signed, so an antivirus may be suspicious of a fresh build.
 | Double-click | Go into a folder |
 | Scroll | Zoom. Keep going to enter a folder or leave it |
 | Drag | Move around |
-| Right-click | Go in, show in Explorer, copy the path, or move to the Recycle Bin |
+| Right-click | Go in, show in Explorer, copy the path, set a rule, or move to the Recycle Bin |
 | Backspace | Go up a folder |
 | Left and right arrows, in the folder list | Close and open a folder |
 | Alt+Left and Alt+Right, or the mouse side buttons | Go back and forward |
 | Ctrl+F | Find a folder or big file on this drive |
 | Delete | Move the picked thing to the Recycle Bin. It asks first |
+| Ctrl+Z | Put it back, while the Undo message is showing |
 | F5 | Read this folder again |
 
 If animations are off in Windows, the app jumps instead of flying.
@@ -55,7 +56,15 @@ If animations are off in Windows, the app jumps instead of flying.
 
 Some folders are only useful for a while: recordings, logs, old builds. A rule says how long to keep them. There are no rules until you add one.
 
-Press **Change the rules** on the Tidy screen to open the settings file, `%LOCALAPPDATA%\Space Daddy\settings.json`. Save it, then restart the app.
+- On **Tidy**, press **Add a rule**. Or right-click a folder in Explore and choose **Only keep recent folders in here**.
+- Pick the folder, how many days to keep things, and any names it should never offer.
+- Before you save, it shows what the rule would offer right now.
+
+A rule looks at whole folders directly inside the one you pick. Loose files are left alone. A folder is only offered when nothing in it has been added or changed for that many days.
+
+### The settings file
+
+Rules and drives are kept in `%LOCALAPPDATA%\Space Daddy\settings.json`. You only need to edit it by hand to change which drives are shown. Restart the app afterwards.
 
 ```json
 {
@@ -72,19 +81,12 @@ Press **Change the rules** on the Tidy screen to open the settings file, `%LOCAL
 }
 ```
 
-| Setting | Meaning |
-|---|---|
-| `Folder` | Where to look. Only the folders directly inside it are considered |
-| `Match` | Which of those folders, by name. `*` means any |
-| `KeepDays` | Offer a folder only when nothing in it has been added or changed for this many days. It must be 1 or more |
-| `AlwaysKeep` | Names never to offer. You can leave this out |
-
 Use two backslashes in paths. `Drives` is the list of drives to show and check. Drives of 8 TB or more are left out to begin with, because they're slow to read. Add them here if you want them.
 
 ## What it will and won't do
 
 - **It only moves things when you say so.** Explore asks before each one. Tidy lists everything first, and the button moves whatever is ticked.
-- **Moved things go to the Recycle Bin.** If something is too big for the bin, Windows warns you before deleting it for good.
+- **Moved things go to the Recycle Bin**, and a message offers to undo it. If something is too big for the bin, Windows warns you before deleting it for good.
 - **It never offers** the Windows folder, program folders, Windows' own system files at the top of a drive, or your whole user folder. That goes for rules too.
 - **It checks again** just before tidying. A folder that has been used since is left alone.
 - **The nightly check never changes your files.** It runs at 3:45 am, or when the PC is next on, but doesn't start on battery. It sends one notification at most: when a drive is getting full, or something grew by 20 GB or more. Turn it on or off on Overview.

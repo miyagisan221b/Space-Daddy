@@ -22,9 +22,12 @@ public static class Protected
     {
         if (Path.GetDirectoryName(path) is null) return true;
         var top = path[(Path.GetPathRoot(path)?.Length ?? 0)..].Split(Path.DirectorySeparatorChar)[0];
-        return Always.Any(a => a.Length > 0 && IsAtOrInside(path, a)) || NotWhole.Contains(path, StringComparer.OrdinalIgnoreCase)
+        return IsNeeded(path) || NotWhole.Contains(path, StringComparer.OrdinalIgnoreCase)
             || top.StartsWith('$') || top.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) || top.EndsWith(".sys", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>Belongs to Windows or to programs, all the way down.</summary>
+    public static bool IsNeeded(string path) => Always.Any(a => a.Length > 0 && IsAtOrInside(path, a));
 
     public static bool IsAtOrInside(string path, string folder) =>
         path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && (path.Length == folder.Length || folder.EndsWith(Path.DirectorySeparatorChar) || path[folder.Length] == Path.DirectorySeparatorChar);

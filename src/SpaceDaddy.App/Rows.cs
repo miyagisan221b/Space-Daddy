@@ -44,6 +44,15 @@ public sealed class FolderRow(Spot spot, int depth = 0, bool canOpen = false, bo
     }
 }
 
+public sealed record RuleRow(KeepRule Rule)
+{
+    public string Name => Rule.Name;
+    public string Detail => Rule.Problem() is { } problem ? $"Not in use. {problem}"
+        : $"{(Rule.Match == KeepRule.Everything ? "Folders" : $"Folders named {Rule.Match}")} in {Rule.Folder}, kept for {(Rule.KeepDays == 1 ? "1 day" : $"{Rule.KeepDays} days")}";
+    public string SpokenChange => $"Change the rule {Name}";
+    public string SpokenRemove => $"Remove the rule {Name}";
+}
+
 /// <summary>Everything one rule found. One tick per rule keeps the list short.</summary>
 public sealed class TidyRow(string rule, IReadOnlyList<Clearable> items) : INotifyPropertyChanged
 {

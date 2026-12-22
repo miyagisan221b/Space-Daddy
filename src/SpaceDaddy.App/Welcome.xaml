@@ -1,0 +1,20 @@
+<UserControl x:Class="SpaceDaddy.App.Welcome"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="520">
+    <StackPanel>
+        <Image Source="Logo.png" Width="72" Height="72" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
+        <TextBlock Text="Welcome to Space Daddy" FontSize="28" FontWeight="SemiBold" Margin="0,12,0,0" />
+        <TextBlock x:Name="Plan" FontSize="17" TextWrapping="Wrap" Margin="0,12,0,0" />
+        <TextBlock Text="It only looks. Nothing gets moved or changed." FontSize="17" TextWrapping="Wrap" Margin="0,10,0,0" />
+
+        <Border Background="{DynamicResource Glass}" CornerRadius="12" Padding="16,12" Margin="0,22,0,0">
+            <StackPanel>
+                <CheckBox x:Name="Nightly" IsChecked="True" Content="Check again every night at 3:45 am" FontWeight="SemiBold" />
+                <TextBlock Text="This is how it can tell you what grew. You can turn it off on Overview." TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="28,2,0,0" />
+            </StackPanel>
+        </Border>
+
+        <Button x:Name="StartButton" Content="Start looking" Style="{DynamicResource Primary}" FontSize="17" Padding="26,12" HorizontalAlignment="Left" Margin="0,24,0,0" Click="OnStart" />
+    </StackPanel>
+</UserControl>

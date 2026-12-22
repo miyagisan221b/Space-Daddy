@@ -82,6 +82,23 @@ public sealed class FolderNode(string name, FolderNode? parent)
         Grow(-file.Bytes);
     }
 
+    /// <summary>Undoes Remove. Does nothing if something with that name is already here.</summary>
+    public void Return(FolderNode child)
+    {
+        if (Children.Any(c => c.Name.Equals(child.Name, StringComparison.OrdinalIgnoreCase))) return;
+        Children = [.. Children, child];
+        child.Parent = this;
+        Grow(child.TotalBytes);
+    }
+
+    /// <inheritdoc cref="Return(FolderNode)"/>
+    public void Return(BigFile file)
+    {
+        if (BigFiles.Any(f => f.Name.Equals(file.Name, StringComparison.OrdinalIgnoreCase))) return;
+        BigFiles = [.. BigFiles, file];
+        Grow(file.Bytes);
+    }
+
     /// <summary>Takes over the contents of a newer scan of this same folder.</summary>
     public void Update(FolderNode fresh)
     {

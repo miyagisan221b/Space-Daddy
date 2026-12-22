@@ -21,7 +21,9 @@ The app uses no NuGet packages, only .NET and Windows.
 4. **`MapView`** is the Explore screen. It owns where you are, what you've picked and the folder list.
 5. **`ChartView`** and **`GalaxyView`** draw it. Both are an `ISkyMap`, and only the one on show is kept up to date. The other catches up when you switch.
 
-**`Growth`** compares two snapshots and names the deepest folder that explains most of a change. **`Forecast`** uses up to eight days of history to guess when a drive fills up. **`RuleFinder`** finds folders that are past their rule.
+**`Growth`** compares two snapshots and names the deepest folder that explains most of a change. **`Forecast`** uses up to eight days of history to guess when a drive fills up. **`RuleFinder`** finds folders that are past their rule. **`KeepRule.Problem`** says what's wrong with a rule, and a rule with a problem never offers anything.
+
+Each check saves how many files it read, and the next one shows its progress against that. The first scan of a drive only shows a count. Bytes read and folders finished were both tried: they reach 99% in the first moments, because a few huge files, or the top few folders, make up most of the total.
 
 ## The star chart
 
@@ -42,6 +44,7 @@ The app uses no NuGet packages, only .NET and Windows.
 ## Traps
 
 - **Names ending in a dot or space.** Windows quietly trims them, so a folder called `x.` opens its parent and a scan never ends. The `\\?\` prefix in `Scanner` stops that.
+- **Undo reads the Recycle Bin's own files.** Windows keeps each deleted thing as `$R...` with a note, `$I...`, saying where it came from. The format isn't documented but hasn't changed since Windows 10. If a note can't be read, the app just doesn't offer Undo.
 - **OneDrive folders look like links.** They're reparse points that hold real files. `Links.PointsElsewhere` tells them apart from junctions and symlinks.
 - **Don't create `SpaceDaddy.App.App` in a tool or a test.** WPF runs its start-up code by itself, which opens the real window. Use a plain `Application`, as `SpaceDaddy.Preview` does.
 - **Don't start parallel work while a class is being set up.** The helper threads wait for the setup to finish and the setup waits for them. That froze the app at launch during development, so `Nebula.Sky` is painted on first use.
@@ -54,10 +57,12 @@ dotnet test tests/SpaceDaddy.Tests
 
 The tests click and scroll the real map controls without opening a window. Every bug fixed gets a test that fails without the fix.
 
-To see a change without opening the app, or to update the README pictures:
+To see a change without opening the app, or to update the README pictures (the screen has to be unlocked, or they come out blank):
 
 ```powershell
 dotnet run --project tools/SpaceDaddy.Preview -- docs
 ```
 
-These aren't covered by tests, so try them by hand: moving things to the Recycle Bin, emptying it, and the notification.
+To try things in the app without touching your own settings and history, set `SPACE_DADDY_HOME` to an empty folder before you start it. That also shows the first-run welcome.
+
+These aren't covered by tests, so try them by hand: the message that asks before moving something, emptying the Recycle Bin, and the notification.

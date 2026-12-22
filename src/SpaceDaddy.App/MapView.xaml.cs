@@ -29,6 +29,7 @@ public partial class MapView : UserControl
 
     private readonly HashSet<string> _openFolders = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Drive> _drives = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (FolderNode? Folder, BigFile? File)> _takenOut = new(StringComparer.OrdinalIgnoreCase);
     private readonly Stack<string> _back = new();
     private readonly Stack<string> _forward = new();
     private readonly DispatcherTimer _typing = new() { Interval = TimeSpan.FromMilliseconds(200) };
@@ -58,10 +59,16 @@ public partial class MapView : UserControl
         Describe(null);
     }
 
-    /// <summary>Runs a scan with the window's progress bar. Null when stopped, or when another scan is running.</summary>
-    public Func<string, Func<IProgress<ScanProgress>, CancellationToken, Task<Snapshot?>>, Task<Snapshot?>> RunScan { get; set; } = (_, _) => Task.FromResult<Snapshot?>(null);
+    /// <summary>Runs a scan with the window's progress bar, given how many files to expect, or 0 if nobody knows. Null when stopped, or when another scan is running.</summary>
+    public Func<string, long, Func<IProgress<ScanProgress>, CancellationToken, Task<Snapshot?>>, Task<Snapshot?>> RunScan { get; set; } = (_, _, _) => Task.FromResult<Snapshot?>(null);
 
     public event Action? Changed;
+
+    /// <summary>Something went to the Recycle Bin: its name, its size, and what can be put back.</summary>
+    public event Action<string, long, IReadOnlyList<Binned>>? Moved;
+
+    /// <summary>A rule is wanted for the folders inside this one.</summary>
+    public event Action<string>? RuleWanted;
 
     public event Action<double>? Rushing;
 
@@ -113,8 +120,8 @@ public partial class MapView : UserControl
 
     private async Task<Snapshot?> ScanDriveAsync(string root)
     {
-        if (_here is null) EmptyText.Text = $"Reading {Words.Letter(root)} for the first time.\nAfter this it opens instantly.";
-        var check = await RunScan($"Reading {Words.Letter(root)}", async (progress, cancel) => await NightWatch.CheckAsync(new DriveInfo(root), progress, cancel));
+        if (_here is null) EmptyText.Text = $"Reading {Words.Letter(root)} for the first time.\nAfter this it opens straight away.";
+        var check = await RunScan($"Reading {Words.Letter(root)}", _drives.TryGetValue(root, out var known) ? known.Check.FileCount : 0, async (progress, cancel) => await NightWatch.CheckAsync(new DriveInfo(root), progress, cancel));
         if (check is not null) _drives[root] = new(check, check.ToTree());
         else if (_here is null) EmptyText.Text = "Pick a drive above to start.";
         return check;
@@ -327,27 +334,71 @@ public partial class MapView : UserControl
         if (spot.Path is not { } path || spot.IsProtected || Window.GetWindow(this) is not { } window) return;
         if (MessageBox.Show(window, $"Move {spot.Name} ({Words.Size(spot.Bytes)}) to the Recycle Bin?\n\n{path}\n\nYou can put it back until you empty the bin.", "Space Daddy", MessageBoxButton.OKCancel, MessageBoxImage.None, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
 
-        RecycleBin.Send(new WindowInteropHelper(window).Handle, [path]);
-        if (Directory.Exists(path) || File.Exists(path))
+        var binned = RecycleBin.Send(new WindowInteropHelper(window).Handle, [path]);
+        if (RecycleBin.Exists(path))
         {
             PickedPath.Text = "Some of it is still there. A program may be using it. Rescan to see what's left.";
             return;
         }
-        if (spot.Folder is not null) spot.Folder.Parent?.Remove(spot.Folder);
-        else if (spot.File is not null) spot.Owner?.Remove(spot.File);
-        KeepChanges();
+        TakeOut([path]);
+        Moved?.Invoke(spot.Name, spot.Bytes, binned);
+    }
+
+    /// <summary>These have left the disk, so take them off the map without a new scan.</summary>
+    public void TakeOut(IEnumerable<string> paths)
+    {
+        var changed = new List<string>();
+        foreach (var path in paths)
+        {
+            if (OwnerOf(path) is not { } owner) continue;
+            var name = Path.GetFileName(path);
+            var folder = owner.Children.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            var file = owner.BigFiles.FirstOrDefault(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (folder is not null) owner.Remove(folder);
+            else if (file is not null) owner.Remove(file);
+            else continue;
+            _takenOut[path] = (folder, file);
+            changed.Add(path);
+        }
+        KeepChanges(changed);
+    }
+
+    /// <summary>Undoes TakeOut for the ones that are back on the disk.</summary>
+    public void PutBack(IEnumerable<string> paths)
+    {
+        var changed = new List<string>();
+        foreach (var path in paths)
+        {
+            if (!_takenOut.Remove(path, out var was) || OwnerOf(path) is not { } owner) continue;
+            if (was.Folder is not null) owner.Return(was.Folder);
+            else if (was.File is not null) owner.Return(was.File);
+            changed.Add(path);
+        }
+        KeepChanges(changed);
+    }
+
+    private FolderNode? OwnerOf(string path)
+    {
+        if (Path.GetDirectoryName(path) is not { } home || !_drives.TryGetValue(Path.GetPathRoot(path) ?? path, out var drive)) return null;
+        var node = drive.Tree.Nearest(home);
+        return node.Path.Equals(home, StringComparison.OrdinalIgnoreCase) ? node : null;
     }
 
     // The saved check has to match, or removed things would be back next time.
-    private void KeepChanges()
+    private void KeepChanges(IEnumerable<string> changed)
     {
-        if (_here is null || Root is null || !_drives.TryGetValue(Root, out var drive)) return;
-        var check = Snapshot.From(drive.Tree, drive.Check.TotalBytes, drive.Check.FreeBytes, drive.Check.TakenAt);
-        _drives[Root] = drive with { Check = check };
-        Settings.Snapshots.Save(check);
+        var roots = changed.Select(p => Path.GetPathRoot(p) ?? p).Distinct(StringComparer.OrdinalIgnoreCase).Where(_drives.ContainsKey).ToList();
+        if (roots.Count == 0) return;
+        foreach (var root in roots)
+        {
+            var drive = _drives[root];
+            var check = Snapshot.From(drive.Tree, drive.Check.TotalBytes, drive.Check.FreeBytes, drive.Check.TakenAt) with { FileCount = drive.Check.FileCount };
+            _drives[root] = drive with { Check = check };
+            Settings.Snapshots.Save(check);
+        }
         Chart.Forget();
         Galaxy.Forget();
-        Show(drive.Tree.Nearest(_here.Path).Outer);
+        if (_here is not null && Root is not null && _drives.TryGetValue(Root, out var shown)) Show(shown.Tree.Nearest(_here.Path).Outer);
         Changed?.Invoke();
     }
 
@@ -363,14 +414,14 @@ public partial class MapView : UserControl
 
         var folder = _here;
         FolderNode? fresh = null;
-        await RunScan($"Reading {folder.Name}", async (progress, cancel) =>
+        await RunScan($"Reading {folder.Name}", 0, async (progress, cancel) =>
         {
             fresh = await Scanner.ScanAsync(folder.Path, progress, cancel);
             return null;
         });
         if (fresh is null) return;
         folder.Update(fresh);
-        KeepChanges();
+        KeepChanges([folder.Path]);
     }
 
     // ---- Events ----
@@ -477,6 +528,19 @@ public partial class MapView : UserControl
     private void OnCopy(object sender, RoutedEventArgs e)
     {
         if (_picked?.Path is { } path) Clipboard.SetText(path);
+    }
+
+    // A folder that only wraps another is skipped on screen, so the rule skips it too.
+    private string? RuleFolder => _picked?.Folder is { } folder && new KeepRule("", folder.Contents.Path, KeepRule.Everything, 1).Problem() is null ? folder.Contents.Path : null;
+
+    private void OnActions(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in ((ContextMenu)sender).Items.OfType<MenuItem>().Where(i => i.Tag is "Rule")) item.IsEnabled = RuleFolder is not null;
+    }
+
+    private void OnRule(object sender, RoutedEventArgs e)
+    {
+        if (RuleFolder is { } folder) RuleWanted?.Invoke(folder);
     }
 
     private void OnBin(object sender, RoutedEventArgs e)
