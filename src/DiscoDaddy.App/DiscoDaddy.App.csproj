@@ -6,6 +6,7 @@
     <AssemblyName>DiscoDaddy</AssemblyName>
     <RootNamespace>DiscoDaddy.App</RootNamespace>
     <Product>Disco Daddy</Product>
+    <ApplicationIcon>DiscoDaddy.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>

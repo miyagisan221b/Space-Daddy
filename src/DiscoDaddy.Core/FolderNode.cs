@@ -7,6 +7,8 @@ public sealed record BigFile(string Name, long Bytes)
 
 public sealed class FolderNode(string name, FolderNode? parent)
 {
+    private const double NearlyAll = 0.98;
+
     public string Name { get; } = name;
     public FolderNode? Parent { get; private set; } = parent;
     public FolderNode[] Children { get; internal set; } = [];
@@ -17,6 +19,38 @@ public sealed class FolderNode(string name, FolderNode? parent)
     public bool Unreadable { get; internal set; }
 
     public string Path => Parent is null ? Name : System.IO.Path.Join(Parent.Path, Name);
+
+    // The one subfolder that holds nearly everything here, when there is one. Steam's "common" is the classic case.
+    // A drive never counts as a wrapper: its top folders are how people find their way.
+    private FolderNode? Wrapped => Parent is null || TotalBytes <= 0 ? null
+        : Children.FirstOrDefault(c => c.TotalBytes >= NearlyAll * TotalBytes && (c.Children.Length > 0 || c.BigFiles.Length > 0));
+
+    /// <summary>This folder, or the first one inside it that isn't just a wrapper around another.</summary>
+    public FolderNode Contents
+    {
+        get
+        {
+            var node = this;
+            while (node.Wrapped is { } inner) node = inner;
+            return node;
+        }
+    }
+
+    /// <summary>The folder people see for this one: itself, or the outermost wrapper around it.</summary>
+    public FolderNode Outer
+    {
+        get
+        {
+            var node = this;
+            while (node.Parent is { } parent && parent.Wrapped == node) node = parent;
+            return node;
+        }
+    }
+
+    public bool HasInside => Children.Length > 0 || BigFiles.Length > 0;
+
+    /// <summary>The next folder up that people see.</summary>
+    public FolderNode? Above => Outer.Parent?.Outer;
 
     /// <summary>The folder at this path, or the nearest one above it that is known.</summary>
     public FolderNode Nearest(string path)

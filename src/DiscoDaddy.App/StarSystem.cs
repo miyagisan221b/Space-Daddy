@@ -1,0 +1,57 @@
+using System.Runtime.CompilerServices;
+using System.Windows;
+using DiscoDaddy.Core;
+
+namespace DiscoDaddy.App;
+
+public sealed record Body(Spot Spot, double X, double Y, double R);
+
+/// <summary>What's inside one folder, laid out in a circle of radius 1 around 0,0.</summary>
+public sealed record StarSystem(Body[] Bodies, Point[] Dust)
+{
+    // Leaves a rim for the folder's own name along the top. A drive has no name up there, so it uses all the room.
+    private const double Room = 0.84;
+    private const double Drop = 0.05;
+    private const int MostBodies = 150;
+    private const int DustCount = 80;
+
+    public static StarSystem Of(FolderNode folder)
+    {
+        var random = new Random(folder.Name.Aggregate(17, (sum, letter) => unchecked(sum * 31 + letter)));
+        var turn = random.NextDouble() * Math.Tau;
+        var spots = Spot.Inside(folder.Contents).Where(s => s.Path is not null).Take(MostBodies).ToList();
+        var circles = SpiralLayout.Arrange([.. spots.Select(s => s.Bytes)], turn);
+        var (room, drop) = folder.Above is null ? (1, 0) : (Room, Drop);
+        return new([.. spots.Zip(circles, (s, c) => new Body(s, c.X * room, c.Y * room + drop, c.R * room))], [.. Enumerable.Range(0, DustCount).Select(i => Speck(random, turn, i))]);
+    }
+
+    private static Point Speck(Random random, double turn, int index)
+    {
+        var along = random.NextDouble();
+        var angle = turn + index % 3 * Math.Tau / 3 + along * 2.6 + (random.NextDouble() - 0.5) * 0.5;
+        var reach = 0.06 + 0.86 * along + (random.NextDouble() - 0.5) * 0.08;
+        return new(reach * Math.Cos(angle), reach * Math.Sin(angle));
+    }
+}
+
+/// <summary>Each folder keeps one colour for as long as it's loaded. Things inside it are close relatives of that colour.</summary>
+public static class Hues
+{
+    private const double Drive = 230;
+    private static readonly double[] TopLevel = [205, 268, 335, 24, 160, 46, 300, 185, 350, 130];
+    private static readonly ConditionalWeakTable<FolderNode, object> Known = [];
+
+    public static double Of(FolderNode folder)
+    {
+        folder = folder.Outer;
+        if (folder.Above is not { } above) return Drive;
+        if (!Known.TryGetValue(folder, out _)) Spot.Inside(above.Contents);
+        return Known.TryGetValue(folder, out var hue) ? (double)hue : Drive;
+    }
+
+    public static double ForChild(FolderNode parent, int index, FolderNode? child)
+    {
+        var hue = parent.Outer.Parent is null ? TopLevel[index % TopLevel.Length] : (Of(parent) + (index % 5 - 2) * 9 + 360) % 360;
+        return child is null ? hue : (double)Known.GetValue(child, _ => hue);
+    }
+}

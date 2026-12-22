@@ -5,24 +5,30 @@ A small Windows app that shows what is filling the disks, what grew overnight, a
 ## Use it
 
 - **Install or update:** run `.\install.ps1` in PowerShell. It builds the app, installs it for you only, and adds it to the Start menu.
-- **Map:** the whole drive as blocks, with the biggest things listed beside it. It opens from the last saved check, so there is no waiting.
+- **Explore:** the whole drive as a galaxy you fly through. Every folder is a world, and bigger means more space. It opens from the last saved check, so there is no waiting.
+- **List** (top right) hides the galaxy and gives the folders the full width.
 - **Overview:** how each drive is going, what grew, and one next step.
 - **Tidy:** folders older than your rules allow. Nothing moves until you press the button, and it goes to the Recycle Bin.
 
-## Getting around the map
+## Getting around
 
 | Do this | To |
 |---|---|
 | Click | Pick something, then use the buttons at the bottom |
-| Double-click, or scroll up | Go in |
-| Scroll down, or Backspace | Go up |
+| Scroll | Zoom towards the pointer, or away from it |
+| Drag | Move around |
+| Double-click | Fly in |
+| Backspace | Go up |
+| Left and right arrows, in the folder list | Close and open a folder |
 | Right-click | Go in, show in Explorer, copy path, move to Recycle Bin |
 | Alt+Left, Alt+Right, or the mouse side buttons | Back and forward |
 | Ctrl+F | Find a folder or big file on this drive |
 | Delete | Move the picked thing to the Recycle Bin (it asks first) |
 | F5 | Read this folder again |
 
-**Detail** sets how many levels are drawn at once: Calm is one, Normal is two, Deep is four.
+A folder that is nearly all one subfolder (98% or more), like Steam's `common`, is skipped. Its contents show in the folder above.
+
+Worlds with a ring are folders you can go into. If animations are off in Windows, the app jumps instead of flying.
 
 ## Rules
 

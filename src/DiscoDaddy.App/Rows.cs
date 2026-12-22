@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Windows;
 using System.Windows.Media;
 using DiscoDaddy.Core;
 
@@ -6,14 +7,40 @@ namespace DiscoDaddy.App;
 
 public sealed record DriveRow(string Root, string Name, string FreeText, double UsedPercent, string Verdict, Brush Colour)
 {
-    public string Spoken => $"{Name} {FreeText}. {Verdict}. Show on the map.";
+    public string Spoken => $"{Name} {FreeText}. {Verdict}. Show it.";
 }
 
 public sealed record GrowthRow(Change Change, string Drive)
 {
     public string Name => Change.Label;
     public string Text => $"+{Words.Size(Change.Bytes)}";
-    public string Spoken => $"{Name} on {Drive} grew by {Words.Size(Change.Bytes)}. Show on the map.";
+    public string Spoken => $"{Name} on {Drive} grew by {Words.Size(Change.Bytes)}. Show it.";
+}
+
+/// <summary>One line in the folder list. In the tree it knows how deep it is and whether it's open.</summary>
+public sealed class FolderRow(Spot spot, int depth = 0, bool canOpen = false, bool isOpen = false) : INotifyPropertyChanged
+{
+    private bool _isOpen = isOpen;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public Spot Spot { get; } = spot;
+    public int Depth { get; } = depth;
+    public bool CanOpen { get; } = canOpen;
+    public Thickness Indent => new(18 * Depth, 0, 0, 0);
+    public double Share => Math.Clamp(Spot.Percent / 100, 0.004, 1);
+    public string Arrow => !CanOpen ? "" : IsOpen ? "\uE70D" : "\uE76C";
+    public string Spoken => $"{Spot.Spoken}{(CanOpen ? IsOpen ? ", open" : ", closed" : "")}";
+
+    public bool IsOpen
+    {
+        get => _isOpen;
+        set
+        {
+            _isOpen = value;
+            PropertyChanged?.Invoke(this, new(null));
+        }
+    }
 }
 
 /// <summary>Everything one rule found. One tick per rule keeps the list short.</summary>
@@ -43,31 +70,33 @@ public sealed class TidyRow(string rule, IReadOnlyList<Clearable> items) : INoti
 
 public static class Palette
 {
-    // Muted, and dark enough for white labels to be readable on every one.
-    private static readonly Color[] Blocks = [.. new[] { "#3F6FB5", "#8A5AA8", "#2A7873", "#A8553F", "#5B752B", "#A04774", "#50699A", "#87651C", "#37784A", "#7A5C4A", "#5B5FB0" }.Select(Parse)];
+    private static readonly Dictionary<(int, int, int, int), Brush> Solids = [];
 
-    public static Brush Rest { get; } = Make(Parse("#5E6470"));
-    public static Brush Fine { get; } = Make(Parse("#3E9B6E"));
-    public static Brush Watch { get; } = Make(Parse("#C98A1B"));
-    public static Brush Act { get; } = Make(Parse("#D0573F"));
-
-    public static Brush Block(int index) => Make(Blocks[index % Blocks.Length]);
+    public static Brush Fine { get; } = Solid(158, 0.65, 0.55, 1);
+    public static Brush Watch { get; } = Solid(42, 0.9, 0.6, 1);
+    public static Brush Act { get; } = Solid(350, 0.9, 0.66, 1);
+    public static Brush Rest { get; } = Solid(230, 0.12, 0.5, 1);
 
     public static Brush For(Mood mood) => mood switch { Mood.Act => Act, Mood.Watch => Watch, _ => Fine };
 
-    /// <summary>Only ever darker, so white labels keep their contrast.</summary>
-    public static Brush Darker(Brush brush, double by)
+    public static Brush Solid(double hue, double saturation, double lightness, double alpha)
     {
-        var c = ((SolidColorBrush)brush).Color;
-        return Make(Color.FromRgb((byte)(c.R * (1 - by)), (byte)(c.G * (1 - by)), (byte)(c.B * (1 - by))));
+        var key = ((int)hue, (int)(100 * saturation), (int)(100 * lightness), (int)(20 * alpha));
+        if (Solids.TryGetValue(key, out var known)) return known;
+        var brush = new SolidColorBrush(Hsl(hue, saturation, lightness, alpha));
+        brush.Freeze();
+        return Solids[key] = brush;
     }
 
-    private static Color Parse(string hex) => (Color)ColorConverter.ConvertFromString(hex);
-
-    private static Brush Make(Color colour)
+    public static Color Hsl(double hue, double saturation, double lightness, double alpha = 1)
     {
-        var brush = new SolidColorBrush(colour);
-        brush.Freeze();
-        return brush;
+        var a = saturation * Math.Min(lightness, 1 - lightness);
+        return Color.FromArgb((byte)(255 * alpha), Part(0), Part(8), Part(4));
+
+        byte Part(double n)
+        {
+            var k = (n + hue / 30) % 12;
+            return (byte)(255 * (lightness - a * Math.Max(-1, Math.Min(Math.Min(k - 3, 9 - k), 1))));
+        }
     }
 }

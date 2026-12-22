@@ -7,13 +7,9 @@
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
-        <Style x:Key="Chip" TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
-            <Setter Property="Padding" Value="12,6" />
-            <Setter Property="Margin" Value="0,0,6,0" />
-        </Style>
         <Style x:Key="Icon" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
-            <Setter Property="Width" Value="38" />
+            <Setter Property="Width" Value="36" />
             <Setter Property="Height" Value="34" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Margin" Value="0,0,6,0" />
@@ -30,106 +26,131 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="ListColumn" Width="390" MinWidth="300" />
+            <ColumnDefinition x:Name="GalaxyColumn" Width="*" />
+        </Grid.ColumnDefinitions>
 
-        <DockPanel Margin="0,0,0,10">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <TextBlock Text="Detail" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <RadioButton x:Name="Calm" Content="Calm" GroupName="Detail" Style="{StaticResource Chip}" Checked="OnDetail" />
-                <RadioButton x:Name="Normal" Content="Normal" GroupName="Detail" IsChecked="True" Style="{StaticResource Chip}" Checked="OnDetail" />
-                <RadioButton x:Name="Deep" Content="Deep" GroupName="Detail" Style="{StaticResource Chip}" Margin="0" Checked="OnDetail" />
-            </StackPanel>
+        <!-- Behind everything, so worlds drift under the panels instead of being cut off by them. -->
+        <local:GalaxyView x:Name="Galaxy" Grid.RowSpan="3" Grid.ColumnSpan="2" Margin="-28,-76,-28,-20" ContextMenu="{StaticResource Actions}" AutomationProperties.Name="Galaxy" />
+        <TextBlock x:Name="EmptyText" Grid.Row="1" Grid.Column="1" Style="{StaticResource Quiet}" FontSize="18" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+
+        <DockPanel x:Name="TopBar" Grid.ColumnSpan="2" Margin="0,0,0,12" LastChildFill="False" SizeChanged="OnPanelSize">
+            <Border CornerRadius="14" Padding="4" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
             <ItemsControl x:Name="DriveChips" Focusable="False">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type local:DriveChip}">
-                        <RadioButton GroupName="Drives" Style="{StaticResource Chip}" IsChecked="{Binding IsHere, Mode=OneWay}" Content="{Binding Text}" Checked="OnDriveChip" />
+                        <RadioButton GroupName="Drives" Style="{StaticResource Choice}" Padding="8,6,14,6" IsChecked="{Binding IsHere, Mode=OneWay}" Checked="OnDriveChip" AutomationProperties.Name="{Binding Spoken}">
+                            <StackPanel Orientation="Horizontal">
+                                <Grid Width="36" Height="36" Margin="0,0,9,0">
+                                    <local:Gauge Percent="{Binding UsedPercent}" Colour="{Binding Colour}" />
+                                    <TextBlock Text="{Binding Letter}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBlock Text="{Binding FreeText}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </Border>
+            <Border DockPanel.Dock="Right" VerticalAlignment="Center" CornerRadius="12" Padding="4" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="GalaxyChoice" Content="Galaxy" GroupName="View" IsChecked="True" Style="{StaticResource Choice}" Checked="OnView" />
+                    <RadioButton x:Name="ListChoice" Content="List" GroupName="View" Style="{StaticResource Choice}" Margin="0" Checked="OnView" />
+                </StackPanel>
+            </Border>
         </DockPanel>
 
-        <DockPanel Grid.Row="1" Margin="0,0,0,10">
-            <Button x:Name="BackButton" Style="{StaticResource Icon}" Content="&#xE72B;" Click="OnBack" ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back" />
-            <Button x:Name="ForwardButton" Style="{StaticResource Icon}" Content="&#xE72A;" Click="OnForward" ToolTip="Forward (Alt+Right)" AutomationProperties.Name="Forward" />
-            <Button x:Name="UpButton" Style="{StaticResource Icon}" Content="&#xE74A;" Click="OnUp" ToolTip="Up one folder (Backspace, or scroll down)" AutomationProperties.Name="Up one folder" />
-            <Button x:Name="RescanButton" DockPanel.Dock="Right" Click="OnRescan" ToolTip="F5" Content="Rescan" />
-            <ItemsControl x:Name="Crumbs" Focusable="False" VerticalAlignment="Center" Margin="6,0,10,0">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Orientation="Horizontal">
-                            <Button Content="{Binding Name}" Click="OnCrumb" Padding="8,4" BorderThickness="0" Background="Transparent" />
-                            <TextBlock Text="›" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="2,0" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </DockPanel>
-
-        <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="340" MinWidth="240" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="*" MinWidth="240" />
-            </Grid.ColumnDefinitions>
-
+        <Border x:Name="SidePanel" SizeChanged="OnPanelSize" Grid.Row="1" CornerRadius="16" Padding="14" BorderThickness="1" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
             <DockPanel>
-                <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <Button x:Name="BackButton" Style="{StaticResource Icon}" Content="&#xE72B;" Click="OnBack" ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back" />
+                    <Button x:Name="ForwardButton" Style="{StaticResource Icon}" Content="&#xE72A;" Click="OnForward" ToolTip="Forward (Alt+Right)" AutomationProperties.Name="Forward" />
+                    <Button x:Name="UpButton" Style="{StaticResource Icon}" Content="&#xE74A;" Click="OnUp" ToolTip="Up one folder (Backspace)" AutomationProperties.Name="Up one folder" />
+                    <Button x:Name="RescanButton" DockPanel.Dock="Right" Click="OnRescan" ToolTip="F5" Content="Rescan" />
+                    <TextBlock />
+                </DockPanel>
+                <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
                     <TextBox x:Name="Search" TextChanged="OnSearch" ToolTip="Ctrl+F" AutomationProperties.Name="Find a folder or big file" />
                     <TextBlock x:Name="SearchHint" Text="Find a folder or big file" Style="{StaticResource Quiet}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,0,0" />
                 </Grid>
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-                    <RadioButton x:Name="HereList" Content="In here" GroupName="List" IsChecked="True" Style="{StaticResource Chip}" Checked="OnListKind" />
-                    <RadioButton x:Name="FileList" Content="Biggest files" GroupName="List" Style="{StaticResource Chip}" Checked="OnListKind" />
-                    <RadioButton x:Name="GrewList" Content="What grew" GroupName="List" Style="{StaticResource Chip}" Margin="0" Checked="OnListKind" />
+                    <RadioButton x:Name="FolderList" Content="Folders" GroupName="List" IsChecked="True" Style="{StaticResource Choice}" Checked="OnListKind" />
+                    <RadioButton x:Name="FileList" Content="Biggest files" GroupName="List" Style="{StaticResource Choice}" Checked="OnListKind" />
+                    <RadioButton x:Name="GrewList" Content="What grew" GroupName="List" Style="{StaticResource Choice}" Margin="0" Checked="OnListKind" />
                 </StackPanel>
-                <TextBlock x:Name="ListNote" DockPanel.Dock="Top" Style="{StaticResource Quiet}" TextWrapping="Wrap" Margin="2,0,0,8" Visibility="Collapsed" />
-                <ListBox x:Name="List" SelectionChanged="OnListPicked" MouseDoubleClick="OnListOpened" ContextMenu="{StaticResource Actions}"
-                         HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="What's taking space">
+                <TextBlock x:Name="ListNote" DockPanel.Dock="Top" Style="{StaticResource Quiet}" TextWrapping="Wrap" Margin="4,0,0,8" Visibility="Collapsed" />
+                <ListBox x:Name="List" SelectionChanged="OnListPicked" MouseDoubleClick="OnListOpened" ContextMenu="{StaticResource Actions}" Background="Transparent" BorderThickness="0" Padding="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="What's taking space">
                     <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource FolderItem}">
                             <Setter Property="AutomationProperties.Name" Value="{Binding Spoken}" />
-                            <Setter Property="Padding" Value="10,7" />
                         </Style>
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
-                        <DataTemplate DataType="{x:Type local:Spot}">
-                            <StackPanel>
-                                <DockPanel>
-                                    <Border DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="4" Background="{Binding Colour}" Margin="0,0,10,0">
-                                        <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <DataTemplate DataType="{x:Type local:FolderRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="{Binding BarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:MapView}}}" />
+                                    <ColumnDefinition Width="70" />
+                                </Grid.ColumnDefinitions>
+                                <DockPanel Margin="{Binding Indent}">
+                                    <Button DockPanel.Dock="Left" Content="{Binding Arrow}" Click="OnToggle" Focusable="False" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0"
+                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" IsEnabled="{Binding CanOpen}" AutomationProperties.Name="Open or close" />
+                                    <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Fill="{Binding Spot.Colour}" Margin="2,0,10,0" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Spot.Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock x:Name="WhereText" Text="{Binding Spot.Where}" Style="{StaticResource Quiet}" FontSize="12" />
+                                    </StackPanel>
                                 </DockPanel>
-                                <TextBlock x:Name="WhereText" Text="{Binding Where}" Style="{StaticResource Quiet}" FontSize="12" Margin="32,1,0,0" />
-                            </StackPanel>
+                                <Grid Grid.Column="1" Margin="12,0,0,0" Height="6" VerticalAlignment="Center">
+                                    <Rectangle Fill="{StaticResource Glass}" RadiusX="3" RadiusY="3" />
+                                    <Rectangle Fill="{Binding Spot.Colour}" RenderTransformOrigin="0,0.5">
+                                        <Rectangle.RenderTransform><ScaleTransform ScaleX="{Binding Share}" /></Rectangle.RenderTransform>
+                                    </Rectangle>
+                                </Grid>
+                                <TextBlock Grid.Column="2" Text="{Binding Spot.SizeText}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
                             <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding Where}" Value=""><Setter TargetName="WhereText" Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Spot.Where}" Value=""><Setter TargetName="WhereText" Property="Visibility" Value="Collapsed" /></DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
             </DockPanel>
-            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" Background="Transparent" AutomationProperties.Name="List width" />
-            <local:BlockMap x:Name="Map" Grid.Column="2" ContextMenu="{StaticResource Actions}" />
-            <TextBlock x:Name="EmptyText" Grid.Column="2" Style="{StaticResource Quiet}" FontSize="18" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Grid>
+        </Border>
 
-        <DockPanel Grid.Row="3" Margin="0,12,0,0" Height="44">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="GoInButton" Content="Go in" Click="OnGoIn" Margin="0,0,6,0" />
-                <Button x:Name="ExplorerButton" Content="Show in Explorer" Click="OnExplorer" Margin="0,0,6,0" />
-                <Button x:Name="BinButton" Content="Move to Recycle Bin" Click="OnBin" ToolTipService.ShowOnDisabled="True" />
-            </StackPanel>
-            <StackPanel VerticalAlignment="Center" Margin="2,0,16,0">
-                <TextBlock x:Name="PickedName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="PickedPath" Style="{StaticResource Quiet}" FontSize="13" />
-            </StackPanel>
-        </DockPanel>
+        <Border x:Name="BottomBar" SizeChanged="OnPanelSize" Grid.Row="2" Grid.ColumnSpan="2" CornerRadius="16" Padding="16,10" Margin="0,12,0,0" BorderThickness="1" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="GoInButton" Content="Go in" Click="OnGoIn" Margin="0,0,6,0" />
+                    <Button x:Name="ExplorerButton" Content="Show in Explorer" Click="OnExplorer" Margin="0,0,6,0" />
+                    <Button x:Name="BinButton" Content="Move to Recycle Bin" Click="OnBin" ToolTipService.ShowOnDisabled="True" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock x:Name="PickedName" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="PickedPath" Style="{StaticResource Quiet}" FontSize="13" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Border x:Name="CrumbBar" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,0,0,0" CornerRadius="12" Padding="4" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+            <ItemsControl x:Name="Crumbs" Focusable="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="{Binding Name}" Click="OnCrumb" Padding="9,5" BorderThickness="0" Background="Transparent" />
+                            <TextBlock Text="›" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="1,0" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
     </Grid>
 </UserControl>

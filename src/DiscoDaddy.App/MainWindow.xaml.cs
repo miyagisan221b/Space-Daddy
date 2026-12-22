@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
@@ -25,6 +26,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         MapPage.RunScan = RunScanAsync;
+        MapPage.Rushing += Stars.Rush;
         MapPage.Changed += () => _ = RefreshOverviewAsync();
         Loaded += async (_, _) => await StartAsync();
         Activated += (_, _) => ShowBin();
@@ -107,7 +109,7 @@ public partial class MainWindow : Window
 
         GrewNote.Text = since == DateTimeOffset.MaxValue ? "This needs two checks to compare. Come back tomorrow."
             : _grew.Count == 0 ? $"Nothing big since {Words.When(since)}."
-            : $"Since {Words.When(since)}. Pick one to see it on the map.";
+            : $"Since {Words.When(since)}. Pick one to see it.";
         GrewList.ItemsSource = _grew.Take(FirstFewGrowths).ToList();
         GrewMore.Content = $"Show {_grew.Count - FirstFewGrowths} more";
         GrewMore.Visibility = _grew.Count > FirstFewGrowths ? Visibility.Visible : Visibility.Collapsed;
@@ -123,9 +125,9 @@ public partial class MainWindow : Window
         else if (bin >= WorthMentioning)
             SuggestNext($"The Recycle Bin is holding {Words.Size(bin)}.", "Empty it", () => OnEmptyBin(this, new()));
         else if (worst is { Outlook.Mood: not Mood.Fine })
-            SuggestNext($"See what's taking up {worst.Row.Name}", "Show the map", () => ShowOnMap(worst.Row.Root));
+            SuggestNext($"See what's taking up {worst.Row.Name}", "Show me", () => ShowOnMap(worst.Row.Root));
         else
-            SuggestNext("Nothing to do.", "Show the map", () => MapTab.IsChecked = true);
+            SuggestNext("Nothing to do.", "Explore", () => MapTab.IsChecked = true);
     }
 
     private void SuggestNext(string text, string button, Action action)
@@ -269,6 +271,25 @@ public partial class MainWindow : Window
         MapPage.Visibility = MapTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         OverviewPage.Visibility = OverviewTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         TidyPage.Visibility = TidyTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        // Blends the title bar into the sky. Older Windows ignores it.
+        var night = 0x000F0806;
+        _ = DwmSetWindowAttribute(Handle, 35, ref night, sizeof(int));
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
+
+    protected override void OnPreviewMouseMove(MouseEventArgs e)
+    {
+        base.OnPreviewMouseMove(e);
+        if (!SystemParameters.ClientAreaAnimation) return;
+        var at = e.GetPosition(this);
+        Stars.Lean(2 * at.X / ActualWidth - 1, 2 * at.Y / ActualHeight - 1);
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)

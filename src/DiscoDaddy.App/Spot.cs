@@ -5,13 +5,13 @@ using DiscoDaddy.Core;
 namespace DiscoDaddy.App;
 
 /// <summary>One thing that takes up space: a folder, a big file, or a leftover total with no path.</summary>
-public sealed record Spot(string Name, long Bytes, double Percent, Brush Colour, FolderNode? Folder = null, FolderNode? Owner = null, BigFile? File = null)
+public sealed record Spot(string Name, long Bytes, double Percent, double Hue, FolderNode? Folder = null, FolderNode? Owner = null, BigFile? File = null)
 {
     public string? Path { get; } = Folder?.Path ?? (File is null ? null : System.IO.Path.Join(Owner?.Path, File.Name));
     public string SizeText { get; init; } = Words.Size(Bytes);
     public string Where { get; init; } = "";
     public string Spoken => $"{Name}, {SizeText}{(Folder is null ? "" : ", folder")}";
-    public string Icon => Folder is not null ? "\uE8B7" : File is not null ? "\uE8A5" : "";
+    public Brush Colour => Path is null ? Palette.Rest : Palette.Solid(Hue, 0.75, 0.66, 1);
 
     /// <summary>Everything directly inside a folder, biggest first, adding up to the folder's own total.</summary>
     public static List<Spot> Inside(FolderNode node)
@@ -20,16 +20,16 @@ public sealed record Spot(string Name, long Bytes, double Percent, Brush Colour,
         var known = node.Children.Select(c => (c.Name, Bytes: c.TotalBytes, Folder: (FolderNode?)c, File: (BigFile?)null))
             .Concat(node.BigFiles.Select(f => (f.Name, f.Bytes, Folder: (FolderNode?)null, File: (BigFile?)f)))
             .Where(t => t.Bytes > 0).OrderByDescending(t => t.Bytes)
-            .Select((t, i) => new Spot(t.Name, t.Bytes, 100 * t.Bytes / total, Palette.Block(i), t.Folder, node, t.File)).ToList();
+            .Select((t, i) => new Spot(t.Name, t.Bytes, 100 * t.Bytes / total, Hues.ForChild(node, i, t.Folder), t.Folder, node, t.File)).ToList();
 
         var rest = node.TotalBytes - known.Sum(s => s.Bytes);
-        if (rest > 0) known.Add(new("Smaller things", rest, 100 * rest / total, Palette.Rest));
+        if (rest > 0) known.Add(new("Smaller things", rest, 100 * rest / total, 0));
         return [.. known.OrderByDescending(s => s.Bytes)];
     }
 
-    public static Spot For(FolderNode folder, long total) => new(folder.Name, folder.TotalBytes, Share(folder.TotalBytes, total), Palette.Rest, folder, folder.Parent) { Where = folder.Parent?.Path ?? "" };
+    public static Spot For(FolderNode folder, long total) => new(folder.Name, folder.TotalBytes, Share(folder.TotalBytes, total), Hues.Of(folder), folder, folder.Parent) { Where = folder.Parent?.Path ?? "" };
 
-    public static Spot For(FolderNode owner, BigFile file, long total) => new(file.Name, file.Bytes, Share(file.Bytes, total), Palette.Rest, null, owner, file) { Where = owner.Path };
+    public static Spot For(FolderNode owner, BigFile file, long total) => new(file.Name, file.Bytes, Share(file.Bytes, total), Hues.Of(owner), null, owner, file) { Where = owner.Path };
 
     /// <summary>Folders Windows or your programs need. The app shows them but won't offer to remove them.</summary>
     public bool IsProtected
