@@ -219,7 +219,7 @@ public partial class MainWindow : Window
         BusyBar.Visibility = Visibility.Visible;
         BusyText.Text = what;
         BusyProgress.Value = 0;
-        BusyProgress.IsIndeterminate = expected == 0;
+        BusyProgress.Visibility = expected == 0 ? Visibility.Collapsed : Visibility.Visible;
         try
         {
             return await scan(new Progress<ScanProgress>(p => ShowProgress(what, p, expected)), _busy.Token);
@@ -234,7 +234,6 @@ public partial class MainWindow : Window
             _busy = null;
             CheckButton.IsEnabled = true;
             BusyBar.Visibility = Visibility.Collapsed;
-            BusyProgress.IsIndeterminate = false;
         }
     }
 
