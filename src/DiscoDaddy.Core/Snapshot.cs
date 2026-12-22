@@ -3,18 +3,20 @@ using System.Text.Json;
 
 namespace DiscoDaddy.Core;
 
-public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBytes, long FreeBytes, Dictionary<string, long> Folders)
+/// <param name="Files">Files of BigFile.Smallest or more. Missing from checks saved before version 2.</param>
+public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBytes, long FreeBytes, Dictionary<string, long> Folders, Dictionary<string, long>? Files = null)
 {
     public const long SmallestFolder = 20L * 1024 * 1024;
 
     public static Snapshot From(FolderNode root, long totalBytes, long freeBytes, DateTimeOffset takenAt)
     {
         var folders = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        Collect(root, folders);
-        return new(root.Path, takenAt, totalBytes, freeBytes, folders);
+        var files = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        Collect(root, folders, files);
+        return new(root.Path, takenAt, totalBytes, freeBytes, folders, files);
     }
 
-    /// <summary>Lets a saved check be browsed straight away. Folders under SmallestFolder are only in their parent's total.</summary>
+    /// <summary>Lets a saved check be browsed straight away. Smaller folders and files are only in their parent's total.</summary>
     public FolderNode ToTree()
     {
         var top = new FolderNode(Drive, null) { TotalBytes = Folders.GetValueOrDefault(Drive) };
@@ -26,14 +28,18 @@ public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBy
         }
         foreach (var family in nodes.Values.Where(n => n.Parent is not null).GroupBy(n => n.Parent))
             if (family.Key is { } parent) parent.Children = [.. family];
+        foreach (var family in (Files ?? []).GroupBy(f => Path.GetDirectoryName(f.Key) ?? Drive, StringComparer.OrdinalIgnoreCase))
+            if (nodes.TryGetValue(family.Key, out var folder)) folder.BigFiles = [.. family.Select(f => new BigFile(Path.GetFileName(f.Key), f.Value))];
         return top;
     }
 
-    private static void Collect(FolderNode node, Dictionary<string, long> folders)
+    private static void Collect(FolderNode node, Dictionary<string, long> folders, Dictionary<string, long> files)
     {
         if (node.TotalBytes < SmallestFolder && node.Parent is not null) return;
-        folders[node.Path] = node.TotalBytes;
-        foreach (var child in node.Children) Collect(child, folders);
+        var path = node.Path;
+        folders[path] = node.TotalBytes;
+        foreach (var file in node.BigFiles) files[Path.Join(path, file.Name)] = file.Bytes;
+        foreach (var child in node.Children) Collect(child, folders, files);
     }
 }
 
@@ -41,6 +47,7 @@ public sealed class SnapshotStore(string folder)
 {
     private const int KeepPerDrive = 90;
 
+    /// <summary>Saving with the same TakenAt replaces that check.</summary>
     public void Save(Snapshot snapshot)
     {
         var home = FolderFor(snapshot.Drive);

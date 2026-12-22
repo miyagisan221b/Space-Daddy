@@ -22,7 +22,8 @@ public static class Scanner
         BufferSize = 64 * 1024,
     };
 
-    private readonly record struct Entry(string? FolderName, long Bytes, bool IsReparse);
+    // Name is only filled in for folders and big files. Naming every small file would cost most of the memory.
+    private readonly record struct Entry(string? Name, bool IsFolder, long Bytes, bool IsReparse);
 
     public static async Task<FolderNode> ScanAsync(string root, IProgress<ScanProgress>? progress = null, CancellationToken cancel = default)
     {
@@ -56,23 +57,26 @@ public static class Scanner
     {
         var path = ExactName + node.Path;
         var children = new List<FolderNode>();
+        var bigFiles = new List<BigFile>();
         try
         {
             var entries = new FileSystemEnumerable<Entry>(path, (ref FileSystemEntry e) => new Entry(
-                e.IsDirectory ? e.FileName.ToString() : null,
+                e.IsDirectory || e.Length >= BigFile.Smallest ? e.FileName.ToString() : null,
+                e.IsDirectory,
                 e.IsDirectory || (e.Attributes & OnlineOnly) != 0 ? 0 : e.Length,
                 (e.Attributes & FileAttributes.ReparsePoint) != 0), Options);
 
             foreach (var entry in entries)
             {
-                if (entry.FolderName is null)
+                if (!entry.IsFolder)
                 {
+                    if (entry.Name is not null && entry.Bytes > 0) bigFiles.Add(new(entry.Name, entry.Bytes));
                     node.OwnBytes += entry.Bytes;
                     node.FileCount++;
                 }
-                else if (!entry.IsReparse || !Links.PointsElsewhere(Path.Join(path, entry.FolderName)))
+                else if (entry.Name is not null && (!entry.IsReparse || !Links.PointsElsewhere(Path.Join(path, entry.Name))))
                 {
-                    children.Add(new FolderNode(entry.FolderName, node));
+                    children.Add(new FolderNode(entry.Name, node));
                 }
             }
         }
@@ -82,5 +86,6 @@ public static class Scanner
             node.Unreadable = true;
         }
         node.Children = [.. children];
+        node.BigFiles = [.. bigFiles];
     }
 }

@@ -78,6 +78,32 @@ public class ScannerTests
     }
 
     [Fact]
+    public async Task Names_big_files_and_keeps_totals_right_when_things_change()
+    {
+        const int big = 21 * 1024 * 1024;
+        using var temp = new TempFolder();
+        temp.File(@"one\film.mkv", big);
+        temp.File(@"one\note.txt", 10);
+        temp.File(@"two\film.mkv", big);
+
+        var root = await Scanner.ScanAsync(temp.Path);
+        var one = root.Nearest(Path.Join(temp.Path, @"one\not\there"));
+        Assert.Equal("one", one.Name);
+        Assert.Equal(big, Assert.Single(one.BigFiles).Bytes);
+
+        one.Remove(one.BigFiles[0]);
+        Assert.Equal(big + 10, root.TotalBytes);
+
+        root.Remove(root.Nearest(Path.Join(temp.Path, "two")));
+        Assert.Equal(10, root.TotalBytes);
+
+        temp.File(@"one\deeper\new.bin", 500);
+        one.Update(await Scanner.ScanAsync(one.Path));
+        Assert.Equal(big + 510, root.TotalBytes);
+        Assert.Equal(Path.Join(temp.Path, @"one\deeper"), Assert.Single(one.Children).Path);
+    }
+
+    [Fact]
     public void A_drive_root_keeps_its_slash() =>
         Assert.Equal(@"C:\Code", new FolderNode("Code", new FolderNode(@"C:\", null)).Path);
 }
@@ -139,6 +165,9 @@ public class GrowthTests
         var code = Assert.Single(tree.Children);
         Assert.Equal(@"C:\Code\Game", Assert.Single(code.Children).Path);
         Assert.Equal(20 * GB, code.Children[0].TotalBytes);
+
+        var again = Snapshot.From((Snap(0, 400, (@"C:\", 100), (@"C:\Code", 50)) with { Files = new() { [@"C:\Code\film.mkv"] = 5 * GB } }).ToTree(), 1, 1, Now).ToTree();
+        Assert.Equal("film.mkv", Assert.Single(Assert.Single(again.Children).BigFiles).Name);
     }
 
     [Fact]

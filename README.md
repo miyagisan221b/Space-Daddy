@@ -5,9 +5,24 @@ A small Windows app that shows what is filling the disks, what grew overnight, a
 ## Use it
 
 - **Install or update:** run `.\install.ps1` in PowerShell. It builds the app, installs it for you only, and adds it to the Start menu.
-- **Home:** how each drive is going, what grew, and one next step.
-- **Look around:** one folder at a time, biggest first. It opens from the last saved check, so there is no waiting.
+- **Map:** the whole drive as blocks, with the biggest things listed beside it. It opens from the last saved check, so there is no waiting.
+- **Overview:** how each drive is going, what grew, and one next step.
 - **Tidy:** folders older than your rules allow. Nothing moves until you press the button, and it goes to the Recycle Bin.
+
+## Getting around the map
+
+| Do this | To |
+|---|---|
+| Click | Pick something, then use the buttons at the bottom |
+| Double-click, or scroll up | Go in |
+| Scroll down, or Backspace | Go up |
+| Right-click | Go in, show in Explorer, copy path, move to Recycle Bin |
+| Alt+Left, Alt+Right, or the mouse side buttons | Back and forward |
+| Ctrl+F | Find a folder or big file on this drive |
+| Delete | Move the picked thing to the Recycle Bin (it asks first) |
+| F5 | Read this folder again |
+
+**Detail** sets how many levels are drawn at once: Calm is one, Normal is two, Deep is four.
 
 ## Rules
 
@@ -17,8 +32,9 @@ A rule looks at the folders directly inside `Folder` whose name matches `Match`.
 
 ## Good to know
 
-- The nightly check runs at 3:45 am and only reads. Turn it on or off on Home. It sends one notification at most.
-- Folders under 20 MB are counted in their parent's total and not listed by name.
+- The nightly check runs at 3:45 am and only reads. Turn it on or off on Overview. It sends one notification at most.
+- Folders and files under 20 MB are counted in their parent's total and not listed by name.
+- Windows and program folders are shown, but the app won't remove them.
 - "Hidden by Windows" is space that can't be read without admin rights.
 - Files with several hard links (the pnpm store, parts of Windows) are counted once per link, so those folders can look bigger than they are.
 - Junctions and symlinks are never followed. OneDrive files that are online only count as zero.
