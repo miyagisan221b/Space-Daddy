@@ -662,7 +662,9 @@ public partial class MapView : UserControl
 
     private void OnBin(object sender, RoutedEventArgs e) => MoveToBinAsync().Go();
 
-    private void OnAddDrive(object sender, RoutedEventArgs e)
+    private void OnAddDrive(object sender, RoutedEventArgs e) => AddDriveMenu().IsOpen = true;
+
+    private ContextMenu AddDriveMenu()
     {
         var menu = new ContextMenu { PlacementTarget = AddDriveButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         foreach (var drive in _spareDrives)
@@ -675,7 +677,7 @@ public partial class MapView : UserControl
         settings.Click += (_, _) => SettingsWanted?.Invoke();
         menu.Items.Add(new Separator());
         menu.Items.Add(settings);
-        menu.IsOpen = true;
+        return menu;
     }
 
     private void OnBack(object sender, RoutedEventArgs e) => Step(_back, _forward);

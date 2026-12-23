@@ -1,4 +1,7 @@
 using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using SpaceDaddy.App;
 using SpaceDaddy.Core;
 
@@ -65,6 +68,27 @@ public class RecycleBinTests
         Assert.Null(RecycleBin.ReadNote([1, 2, 3]));
         Assert.Null(RecycleBin.ReadNote([.. BitConverter.GetBytes(9L), .. header, .. path]));
     }
+}
+
+public class LookTests
+{
+    // Menus and tooltips take their font from the button they belong to. With the icon font on it, words came out as boxes.
+    [Fact]
+    public void Icon_buttons_keep_the_icon_font_to_the_icon() => Sta.Run(() =>
+    {
+        var look = (ResourceDictionary)Application.LoadComponent(new("/SpaceDaddy;component/Look.xaml", UriKind.Relative));
+        var button = new Button { Style = (Style)look["Icon"], Content = "\uE710" };
+        button.Measure(new(100, 100));
+        button.Arrange(new(0, 0, 36, 34));
+
+        var icon = Assert.Single(Inside(button).OfType<TextBlock>());
+        Assert.Equal("\uE710", icon.Text);
+        Assert.Contains("Icons", icon.FontFamily.Source);
+        Assert.Equal(new Button().FontFamily, button.FontFamily);
+    });
+
+    private static IEnumerable<DependencyObject> Inside(DependencyObject at) =>
+        Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(at)).Select(i => VisualTreeHelper.GetChild(at, i)).SelectMany(c => Inside(c).Prepend(c));
 }
 
 public class SettingsTests

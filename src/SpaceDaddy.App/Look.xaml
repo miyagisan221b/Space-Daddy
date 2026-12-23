@@ -70,6 +70,19 @@
         </Setter>
     </Style>
 
+    <!-- The icon font is only on the icon. Set on the button, its menus and tooltips would pick it up too, and show boxes for words. -->
+    <Style x:Key="Icon" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Width" Value="36" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0,0,6,0" />
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate><TextBlock Text="{Binding}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" /></DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- A choice in a row of choices: the chosen one is bright, the rest are just words. -->
     <Style x:Key="Choice" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{StaticResource TextFillColorSecondaryBrush}" />
