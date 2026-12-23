@@ -44,6 +44,8 @@ public partial class MapView : UserControl
     private int _manyPicked;
     private ILookup<string, Spot> _filesByKind = Array.Empty<Spot>().ToLookup(s => "");
     private IReadOnlyList<DriveChoice> _spareDrives = [];
+    private IReadOnlyList<string> _beingRead = [];
+    private int _turn;
     private bool _syncing;
 
     public MapView()
@@ -65,8 +67,8 @@ public partial class MapView : UserControl
         Describe(null);
     }
 
-    /// <summary>Runs a scan with the window's progress bar, given how many files to expect, or 0 if nobody knows. Null when stopped, or when another scan is running.</summary>
-    public Func<string, long, Func<IProgress<ScanProgress>, CancellationToken, Task<Snapshot?>>, Task<Snapshot?>> RunScan { get; set; } = (_, _, _) => Task.FromResult<Snapshot?>(null);
+    /// <summary>Runs a scan in the background: which drive, what to call it, and how many files to expect, or 0 if nobody knows. Null when stopped, or when that drive is already being read.</summary>
+    public Func<string, string, long, Func<IProgress<ScanProgress>, CancellationToken, Task<Snapshot?>>, Task<Snapshot?>> RunScan { get; set; } = (_, _, _, _) => Task.FromResult<Snapshot?>(null);
 
     /// <summary>Asks before something goes to the Recycle Bin.</summary>
     public Func<Question, Task<bool>> Ask { get; set; } = _ => Task.FromResult(false);
@@ -77,6 +79,24 @@ public partial class MapView : UserControl
     public event Action<string>? DriveWanted;
 
     public event Action? SettingsWanted;
+
+    /// <summary>A drive was read for the first time while you were looking at something else.</summary>
+    public event Action<string>? Ready;
+
+    /// <summary>Someone wants to see a drive that has never been read before, and it isn't finished.</summary>
+    public event Action<string>? StillReading;
+
+    /// <summary>The drives being read right now.</summary>
+    public IReadOnlyList<string> BeingRead
+    {
+        get => _beingRead;
+        set
+        {
+            _beingRead = value;
+            ShowChips();
+            ShowRescan();
+        }
+    }
 
     /// <summary>Something went to the Recycle Bin: its name, its size, and what can be put back.</summary>
     public event Action<string, long, IReadOnlyList<Binned>>? Moved;
@@ -140,41 +160,89 @@ public partial class MapView : UserControl
     }
 
     /// <summary>A newer check of a whole drive, from anywhere in the app.</summary>
-    public void Use(Snapshot check)
+    public void Use(Snapshot check) => Use(new Drive(check, check.ToTree()));
+
+    private void Use(Drive drive)
     {
-        _drives[check.Drive] = new(check, check.ToTree());
-        if (Root is not null && Root.Equals(check.Drive, StringComparison.OrdinalIgnoreCase) && _here is not null) Show(_drives[check.Drive].Tree.Nearest(_here.Path).Outer);
-        else ShowChips();
+        var root = drive.Check.Drive;
+        _drives[root] = drive;
+        TakeOutGone(root);
+        if (_here is null || !root.Equals(Root, StringComparison.OrdinalIgnoreCase))
+        {
+            ShowChips();
+            return;
+        }
+        ShowAgain(root, _here.Path);
+    }
+
+    // Keeps the same place and the same thing picked. Only the numbers should change.
+    private void ShowAgain(string root, string path)
+    {
+        var picked = _picked?.Path;
+        var here = _drives[root].Tree.Nearest(path).Outer;
+        Show(here, picked is null ? null : Spot.Inside(here).FirstOrDefault(s => picked.Equals(s.Path, StringComparison.OrdinalIgnoreCase)) ?? Spot.At(_drives[root].Tree, picked));
     }
 
     public async Task GoToAsync(string path)
     {
         var root = Path.GetPathRoot(path) ?? path;
-        if (!_drives.ContainsKey(root))
+        var turn = ++_turn;
+        if (!await PrepareAsync(root))
         {
-            var early = _early;
-            _early = null;
-            if (early is { IsFaulted: false } && await early is { } ready && ready.Check.Drive.Equals(root, StringComparison.OrdinalIgnoreCase)) _drives[root] = ready;
-            else if (await Task.Run(() => Read(root)) is { } saved) _drives[root] = saved;
-            else if (await ScanDriveAsync(root) is null)
-            {
-                ShowChips();
-                return;
-            }
+            // The one that was clicked isn't the one on show.
+            ShowChips();
+            if (_here is not null) StillReading?.Invoke(root);
+            return;
         }
+        // Something else was picked while this was loading.
+        if (turn != _turn) return;
         var node = _drives[root].Tree.Nearest(path).Outer;
         if (node.HasInside || node.Above is null) Visit(node);
         else Visit(node.Above, Spot.For(node, node.Above.TotalBytes));
     }
 
-    private async Task<Snapshot?> ScanDriveAsync(string root)
+    /// <summary>True when a drive can be shown now. If it has never been read, that starts in the background.</summary>
+    public async Task<bool> PrepareAsync(string root)
+    {
+        if (_drives.ContainsKey(root)) return true;
+        var early = _early;
+        _early = null;
+        var saved = early is { IsFaulted: false } && await early is { } ready && ready.Check.Drive.Equals(root, StringComparison.OrdinalIgnoreCase) ? ready : await Task.Run(() => Read(root));
+        if (saved is not null)
+        {
+            // A scan may have finished in the meantime, and that one is newer.
+            _drives.TryAdd(root, saved);
+            return true;
+        }
+        if (!IsBeingRead(root)) ReadFirstTimeAsync(root).Go();
+        return false;
+    }
+
+    private async Task ReadFirstTimeAsync(string root)
     {
         if (_here is null) EmptyText.Text = $"Reading {Words.Letter(root)} for the first time.\nAfter this it opens straight away.";
-        var check = await RunScan($"Reading {Words.Letter(root)}", _drives.TryGetValue(root, out var known) ? known.Check.FileCount : 0, async (progress, cancel) => await NightWatch.CheckAsync(new DriveInfo(root), progress, cancel));
-        if (check is not null) _drives[root] = new(check, check.ToTree());
-        else if (_here is null) EmptyText.Text = "Pick a drive above to start.";
-        return check;
+        var isRead = await ReadDriveAsync(root);
+        // Never moves you away from what you're looking at.
+        if (_here is not null)
+        {
+            if (isRead) Ready?.Invoke(root);
+        }
+        else if (isRead) await GoToAsync(root);
+        else if (_beingRead.Count == 0) EmptyText.Text = "Pick a drive above to start.";
     }
+
+    /// <summary>Reads a whole drive again in the background. False when stopped, or already being read.</summary>
+    public async Task<bool> ReadDriveAsync(string root)
+    {
+        var last = _drives.TryGetValue(root, out var known) ? known.Check : IsBeingRead(root) ? null : await Task.Run(() => Settings.Snapshots.Newest(root));
+        var check = await RunScan(root, $"Reading {Words.Letter(root)}", last?.FileCount ?? 0, async (progress, cancel) => await NightWatch.CheckAsync(new DriveInfo(root), progress, cancel));
+        if (check is null) return false;
+        Use(new Drive(check, await Task.Run(check.ToTree)));
+        Changed?.Invoke();
+        return true;
+    }
+
+    private bool IsBeingRead(string? root) => root is not null && _beingRead.Contains(root, StringComparer.OrdinalIgnoreCase);
 
     // ---- Moving around ----
 
@@ -203,14 +271,20 @@ public partial class MapView : UserControl
         BackButton.IsEnabled = _back.Count > 0;
         ForwardButton.IsEnabled = _forward.Count > 0;
         UpButton.IsEnabled = node.Above is not null;
-        RescanButton.Content = node.Above is null ? "Rescan drive" : "Rescan this folder";
+        ShowRescan();
         ShowChips();
+    }
+
+    private void ShowRescan()
+    {
+        RescanButton.IsEnabled = !IsBeingRead(Root);
+        RescanButton.Content = !RescanButton.IsEnabled ? "Reading" : _here?.Above is null ? "Rescan drive" : "Rescan this folder";
     }
 
     private void ShowChips() => DriveChips.ItemsSource = _roots.Select(r => new DriveInfo(r)).Where(d => d.IsReady).Select(d =>
     {
         var used = 100.0 * (d.TotalSize - d.TotalFreeSpace) / d.TotalSize;
-        return new DriveChip(d.Name, d.Name[..1], $"{Words.Size(d.TotalFreeSpace)} free", used, used > 95 ? Palette.Act : used > 88 ? Palette.Watch : Palette.Fine, d.Name.Equals(Root, StringComparison.OrdinalIgnoreCase));
+        return new DriveChip(d.Name, d.Name[..1], IsBeingRead(d.Name) ? "Reading now" : $"{Words.Size(d.TotalFreeSpace)} free", used, used > 95 ? Palette.Act : used > 88 ? Palette.Watch : Palette.Fine, d.Name.Equals(Root, StringComparison.OrdinalIgnoreCase));
     }).ToList();
 
     private void Open(Spot spot)
@@ -468,6 +542,10 @@ public partial class MapView : UserControl
         KeepChanges(changed);
     }
 
+    // Things can go to the bin while a drive is being read, after the scan has already counted them.
+    private void TakeOutGone(string root) =>
+        TakeOut(_takenOut.Keys.Where(p => root.Equals(Path.GetPathRoot(p), StringComparison.OrdinalIgnoreCase) && !RecycleBin.Exists(p)).ToList());
+
     /// <summary>Undoes TakeOut for the ones that are back on the disk.</summary>
     public void PutBack(IEnumerable<string> paths)
     {
@@ -503,23 +581,24 @@ public partial class MapView : UserControl
         }
         Chart.Forget();
         Galaxy.Forget();
-        if (_here is not null && Root is not null && _drives.TryGetValue(Root, out var shown)) Show(shown.Tree.Nearest(_here.Path).Outer);
+        // Changes to one drive shouldn't disturb you on another.
+        if (_here is not null && Root is not null && roots.Contains(Root, StringComparer.OrdinalIgnoreCase) && _drives.ContainsKey(Root)) ShowAgain(Root, _here.Path);
         Changed?.Invoke();
     }
 
-    private async Task RescanAsync()
+    private async Task RescanAsync(FolderNode? folder)
     {
-        if (_here is null || Root is not { } root) return;
-        if (_here.Parent is null || !Directory.Exists(_here.Path))
+        if (folder is null || Root is not { } root || IsBeingRead(root)) return;
+        // If it has gone, the folder it was in is what changed.
+        while (folder.Parent is { } parent && !Directory.Exists(folder.Path)) folder = parent;
+        if (folder.Parent is null)
         {
-            if (await ScanDriveAsync(root) is not null) Show(_drives[root].Tree.Nearest(_here.Path).Outer);
-            Changed?.Invoke();
+            await ReadDriveAsync(root);
             return;
         }
 
-        var folder = _here;
         FolderNode? fresh = null;
-        await RunScan($"Reading {folder.Name}", 0, async (progress, cancel) =>
+        await RunScan(root, $"Reading {folder.Name}", 0, async (progress, cancel) =>
         {
             fresh = await Scanner.ScanAsync(folder.Path, progress, cancel);
             return null;
@@ -527,6 +606,7 @@ public partial class MapView : UserControl
         if (fresh is null) return;
         folder.Update(fresh);
         KeepChanges([folder.Path]);
+        TakeOutGone(root);
     }
 
     // ---- Events ----
@@ -652,7 +732,7 @@ public partial class MapView : UserControl
     private void OnActions(object sender, RoutedEventArgs e)
     {
         foreach (var item in ((ContextMenu)sender).Items.OfType<MenuItem>())
-            item.IsEnabled = item.Tag switch { "Rule" => RuleFolder is not null, "GoIn" => GoInButton.IsEnabled, "Explorer" => ExplorerButton.IsEnabled, "Bin" => BinButton.IsEnabled, _ => true };
+            item.IsEnabled = item.Tag switch { "Rule" => RuleFolder is not null, "GoIn" => GoInButton.IsEnabled, "Explorer" => ExplorerButton.IsEnabled, "Bin" => BinButton.IsEnabled, "Rescan" => !IsMany && !IsBeingRead(Root), _ => true };
     }
 
     private void OnRule(object sender, RoutedEventArgs e)
@@ -686,7 +766,10 @@ public partial class MapView : UserControl
 
     private void OnUp(object sender, RoutedEventArgs e) => GoUp();
 
-    private void OnRescan(object sender, RoutedEventArgs e) => RescanAsync().Go();
+    private void OnRescan(object sender, RoutedEventArgs e) => RescanAsync(_here).Go();
+
+    // A file can't be scanned by itself, so its folder is.
+    private void OnRescanPicked(object sender, RoutedEventArgs e) => RescanAsync(_picked?.Folder ?? _picked?.Owner ?? _here).Go();
 
     protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
     {
@@ -701,7 +784,7 @@ public partial class MapView : UserControl
         if (modifiers == ModifierKeys.Alt && key == Key.Left) Step(_back, _forward);
         else if (modifiers == ModifierKeys.Alt && key == Key.Right) Step(_forward, _back);
         else if (modifiers == ModifierKeys.Control && key == Key.F) Search.Focus();
-        else if (key == Key.F5) RescanAsync().Go();
+        else if (key == Key.F5) RescanAsync(_here).Go();
         else if (key == Key.Escape && Search.Text.Length > 0) Search.Clear();
         else if (Search.IsKeyboardFocused || modifiers != ModifierKeys.None) return false;
         else if (key is Key.Left or Key.Right) return StepTree(key);

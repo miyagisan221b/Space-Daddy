@@ -7,7 +7,8 @@ public sealed record ScanProgress(long Files, long Bytes);
 
 public static class Scanner
 {
-    private const int Workers = 8;
+    // More than this is hardly faster, and makes Windows stall for a second or two at a time, in every program.
+    private const int Workers = 3;
     private const int ProgressEveryFolders = 2000;
 
     // Without this prefix Windows trims a trailing dot or space from a name, so a folder called "x." opens its parent and never ends.

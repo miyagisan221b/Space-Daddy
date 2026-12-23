@@ -36,6 +36,14 @@ public sealed record Spot(string Name, long Bytes, double Percent, double Hue, F
 
     public static Spot For(FolderNode owner, BigFile file, long total) => new(file.Name, file.Bytes, Share(file.Bytes, total), Hues.Of(owner), null, owner, file) { Where = owner.Path };
 
+    /// <summary>The folder or big file at this path, wherever it is on the drive. Null when it isn't there.</summary>
+    public static Spot? At(FolderNode drive, string path)
+    {
+        var nearest = drive.Nearest(path);
+        if (path.Equals(nearest.Path, StringComparison.OrdinalIgnoreCase)) return For(nearest, drive.TotalBytes);
+        return nearest.BigFiles.FirstOrDefault(f => path.Equals(System.IO.Path.Join(nearest.Path, f.Name), StringComparison.OrdinalIgnoreCase)) is { } file ? For(nearest, file, drive.TotalBytes) : null;
+    }
+
     public static Spot For(string kind, long bytes, long total) => new(kind, bytes, Share(bytes, total), KindHue) { Kind = kind, Where = Kinds.HintFor(kind) };
 
     /// <summary>Leaves out anything that's inside something else here, so nothing gets counted or moved twice.</summary>

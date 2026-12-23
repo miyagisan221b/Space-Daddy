@@ -11,6 +11,7 @@
             <MenuItem Header="Go in" Tag="GoIn" InputGestureText="Double-click" Click="OnGoIn" />
             <MenuItem Header="Show in Explorer" Tag="Explorer" Click="OnExplorer" />
             <MenuItem Header="Copy path" Click="OnCopy" />
+            <MenuItem Header="Rescan this" Tag="Rescan" Click="OnRescanPicked" />
             <Separator />
             <MenuItem Header="Only keep recent things in here" Tag="Rule" Click="OnRule" />
             <MenuItem Header="Move to Recycle Bin" Tag="Bin" InputGestureText="Delete" Click="OnBin" />

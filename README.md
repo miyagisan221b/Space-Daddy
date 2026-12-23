@@ -37,6 +37,10 @@ The app isn't signed, so an antivirus may be suspicious of a fresh build.
 
 To add a drive, press **+** next to your drives in Explore, or tick it in Settings.
 
+Drives are read in the background, several at once if you like. Keep looking around, and you'll get a message when a new one is ready.
+
+To read one folder again, right-click it and choose **Rescan this**.
+
 | Do this | To |
 |---|---|
 | Click | Pick something, then use the buttons at the bottom |

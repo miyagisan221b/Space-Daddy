@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -27,7 +28,8 @@ public partial class MainWindow : Window
     private Action _next = () => { };
     private Func<Task>? _noticeAction;
     private readonly DispatcherTimer _noticeTime = new() { Interval = TimeSpan.FromSeconds(8) };
-    private CancellationTokenSource? _busy;
+    private readonly ObservableCollection<ScanRow> _scans = [];
+    private readonly Queue<(string Text, string Button, Func<Task> Action)> _waiting = new();
     private IReadOnlyList<DriveState> _drives = [];
     private List<DriveChoice>? _known;
     private string? _historyDrive;
@@ -38,21 +40,24 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         if (Place.Load() is { } place) OpenAt(place);
+        ScanList.ItemsSource = _scans;
         MapPage.RunScan = RunScanAsync;
+        MapPage.StillReading += SayReading;
+        MapPage.Ready += drive => SayWhenFree($"{Words.Letter(drive)} is ready.", "Show me", () => ShowOnMapAsync(drive));
         MapPage.Ask = AskAsync;
         MapPage.DriveWanted += drive => AddDriveAsync(drive).Go();
         MapPage.SettingsWanted += () => SettingsTab.IsChecked = true;
         SettingsView.Change = ChangeAsync;
         SettingsView.Said += (text, button, action) => Say(text, button, action);
         SettingsView.DriveAdded += drive => OnDriveAddedAsync(drive).Go();
-        SettingsView.DriveRemoved += () => RefreshDrivesAsync().Go();
+        SettingsView.DriveRemoved += () => OnDriveRemovedAsync().Go();
         SettingsView.WarningsChanged += () => RefreshOverviewAsync().Go();
         SettingsView.FileWanted += Launch;
         MapPage.Rushing += Stars.Rush;
         MapPage.Changed += () => RefreshOverviewAsync().Go();
         MapPage.Moved += (name, bytes, binned) => SayMoved($"{name} ({Words.Size(bytes)})", binned);
         MapPage.RuleWanted += OnRuleWanted;
-        _noticeTime.Tick += (_, _) => HideNotice();
+        _noticeTime.Tick += (_, _) => CloseNotice();
         Loaded += async (_, _) => await StartAsync();
         Activated += (_, _) =>
         {
@@ -141,7 +146,16 @@ public partial class MainWindow : Window
     private async Task OnDriveAddedAsync(string root)
     {
         await RefreshDrivesAsync();
-        Say($"{Words.Letter(root)} is on.", "Show me", () => ShowOnMapAsync(root));
+        if (await MapPage.PrepareAsync(root)) Say($"{Words.Letter(root)} is on.", "Show me", () => ShowOnMapAsync(root));
+        else SayReading(root);
+    }
+
+    private void SayReading(string root) => Say($"{Words.Letter(root)} is being read. You can keep looking around, and you'll get a message when it's ready.");
+
+    private async Task OnDriveRemovedAsync()
+    {
+        foreach (var scan in _scans.Where(s => !_settings.Drives.Contains(s.Drive, StringComparer.OrdinalIgnoreCase)).ToList()) scan.Stop();
+        await RefreshDrivesAsync();
     }
 
     // ---- Overview ----
@@ -281,13 +295,15 @@ public partial class MainWindow : Window
 
     private async void OnCheck(object sender, RoutedEventArgs e)
     {
-        foreach (var drive in _settings.ReadyDrives().ToList())
+        CheckButton.IsEnabled = false;
+        try
         {
-            var last = await Task.Run(() => Settings.Snapshots.Newest(drive.Name));
-            if (await RunScanAsync($"Reading {Words.Letter(drive.Name)}", last?.FileCount ?? 0, async (progress, cancel) => await NightWatch.CheckAsync(drive, progress, cancel)) is not { } check) break;
-            MapPage.Use(check);
+            await Task.WhenAll(_settings.ReadyDrives().Select(d => MapPage.ReadDriveAsync(d.Name)).ToList());
         }
-        await RefreshOverviewAsync();
+        finally
+        {
+            CheckButton.IsEnabled = true;
+        }
     }
 
     private void OnDrive(object sender, RoutedEventArgs e) => ShowOnMap(Item<DriveRow>(sender).Root);
@@ -296,22 +312,16 @@ public partial class MainWindow : Window
 
     // ---- Scanning ----
 
-    private async Task<Snapshot?> RunScanAsync(string what, long expected, Func<IProgress<ScanProgress>, CancellationToken, Task<Snapshot?>> scan)
+    /// <summary>Reads in the background, so everything else stays usable. Drives can be read at the same time, but each only once at a time.</summary>
+    private async Task<Snapshot?> RunScanAsync(string drive, string what, long expected, Func<IProgress<ScanProgress>, CancellationToken, Task<Snapshot?>> scan)
     {
-        if (_busy is not null)
-        {
-            Say("It's still reading something else. Try again when that's done.");
-            return null;
-        }
-        _busy = new CancellationTokenSource();
-        CheckButton.IsEnabled = false;
-        BusyBar.Visibility = Visibility.Visible;
-        BusyText.Text = what;
-        BusyProgress.Value = 0;
-        BusyProgress.Visibility = expected == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (_scans.Any(s => s.Drive.Equals(drive, StringComparison.OrdinalIgnoreCase))) return null;
+        var row = new ScanRow(drive, what, expected);
+        _scans.Add(row);
+        ShowScans();
         try
         {
-            var check = await scan(new Progress<ScanProgress>(p => ShowProgress(what, p, expected)), _busy.Token);
+            var check = await scan(new Progress<ScanProgress>(row.Report), row.Stopped);
             if (check is not null && !await Task.Run(() => Settings.TrySave(check))) Say("There wasn't room to save this check. You can still look around, but it will have to be read again next time.");
             return check;
         }
@@ -321,26 +331,18 @@ public partial class MainWindow : Window
         }
         finally
         {
-            _busy.Dispose();
-            _busy = null;
-            CheckButton.IsEnabled = true;
-            BusyBar.Visibility = Visibility.Collapsed;
+            _scans.Remove(row);
+            ShowScans();
         }
     }
 
-    private void ShowProgress(string what, ScanProgress so, long expected)
+    private void ShowScans()
     {
-        if (expected == 0)
-        {
-            BusyText.Text = $"{what}  {so.Files:N0} files so far";
-            return;
-        }
-        // Measured against last time, so it can run over. Eight readers report at once, so an older report can arrive late.
-        BusyProgress.Value = Math.Clamp(100.0 * so.Files / expected, BusyProgress.Value, 99);
-        BusyText.Text = $"{what}  {Math.Floor(BusyProgress.Value)}%";
+        BusyBar.Visibility = _scans.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MapPage.BeingRead = [.. _scans.Select(s => s.Drive)];
     }
 
-    private void OnStop(object sender, RoutedEventArgs e) => _busy?.Cancel();
+    private void OnStop(object sender, RoutedEventArgs e) => Item<ScanRow>(sender).Stop();
 
     // ---- Tidy ----
 
@@ -487,6 +489,24 @@ public partial class MainWindow : Window
         });
     }
 
+    /// <summary>For news nobody asked for just now. It waits its turn, so it can't take away an Undo.</summary>
+    private void SayWhenFree(string text, string button, Func<Task> action)
+    {
+        _waiting.Enqueue((text, button, action));
+        SayNext();
+    }
+
+    private void SayNext()
+    {
+        if (Notice.Visibility != Visibility.Visible && _waiting.TryDequeue(out var next)) Say(next.Text, next.Button, next.Action);
+    }
+
+    private void CloseNotice()
+    {
+        HideNotice();
+        SayNext();
+    }
+
     private void HideNotice()
     {
         _noticeTime.Stop();
@@ -494,7 +514,7 @@ public partial class MainWindow : Window
         Notice.Visibility = Visibility.Collapsed;
     }
 
-    private void OnCloseNotice(object sender, RoutedEventArgs e) => HideNotice();
+    private void OnCloseNotice(object sender, RoutedEventArgs e) => CloseNotice();
 
     private async void OnNotice(object sender, RoutedEventArgs e) => await RunNoticeAsync();
 
@@ -503,6 +523,7 @@ public partial class MainWindow : Window
         if (_noticeAction is not { } action) return;
         HideNotice();
         await action();
+        SayNext();
     }
 
     /// <summary>Asks about the nightly check before the first scan. True when it's wanted.</summary>

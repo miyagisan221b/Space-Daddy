@@ -13,6 +13,34 @@ public sealed record DriveRow(string Root, string Name, string FreeText, double 
 /// <summary>A drive you can pick for the chart of free space.</summary>
 public sealed record HistoryChoice(string Root, string Name, bool IsOn);
 
+/// <summary>One drive or folder being read in the background, with its own Stop.</summary>
+public sealed class ScanRow(string drive, string what, long expected) : INotifyPropertyChanged
+{
+    private readonly CancellationTokenSource _stop = new();
+    private readonly string _what = what;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public string Drive { get; } = drive;
+    public CancellationToken Stopped => _stop.Token;
+    public string Text { get; private set; } = what;
+    public double Percent { get; private set; }
+
+    /// <summary>The first time a drive is read, nobody knows how much is coming.</summary>
+    public bool HasPercent => expected > 0;
+    public string SpokenStop => $"Stop {char.ToLowerInvariant(_what[0])}{_what[1..]}";
+
+    public void Report(ScanProgress so)
+    {
+        // Measured against last time, so it can run over. Several readers report at once, so an older report can arrive late.
+        if (HasPercent) Percent = Math.Clamp(100.0 * so.Files / expected, Percent, 99);
+        Text = HasPercent ? $"{_what}  {Math.Floor(Percent)}%" : $"{_what}  {so.Files:N0} files so far";
+        PropertyChanged?.Invoke(this, new(null));
+    }
+
+    public void Stop() => _stop.Cancel();
+}
+
 public sealed record GrowthRow(Change Change, string Drive)
 {
     public string Name => Change.Label;

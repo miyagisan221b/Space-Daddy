@@ -15,7 +15,7 @@ The app uses no NuGet packages, only .NET and Windows.
 
 ## From disk to screen
 
-1. **`Scanner`** reads folder listings with eight workers and builds a tree of `FolderNode`. It never opens the files.
+1. **`Scanner`** reads folder listings with three workers and builds a tree of `FolderNode`. It never opens the files.
 2. **`Snapshot`** turns the tree into a flat list of sizes. `SnapshotStore` saves it as compressed JSON in `%LOCALAPPDATA%\Space Daddy\snapshots`, and keeps the newest 90 for each drive.
 3. The app opens the newest snapshot and turns it back into a tree. That's why it opens without scanning.
 4. **`MapView`** is the Explore screen. It owns where you are, what you've picked and the folder list.

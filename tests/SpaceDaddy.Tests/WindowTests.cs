@@ -156,6 +156,39 @@ public class TroubleTests
     }
 }
 
+public class ScanRowTests
+{
+    [Fact]
+    public void Never_goes_backwards_or_claims_to_be_done()
+    {
+        var row = new ScanRow(@"Q:\", "Reading Q:", 200);
+        row.Report(new(100, 1));
+        row.Report(new(80, 1));
+        Assert.Equal("Reading Q:  50%", row.Text);
+        row.Report(new(500, 1));
+        Assert.Equal("Reading Q:  99%", row.Text);
+    }
+
+    [Fact]
+    public void Counts_files_when_nobody_knows_how_many_there_are()
+    {
+        var row = new ScanRow(@"Q:\", "Reading Q:", 0);
+        row.Report(new(1234, 1));
+        Assert.False(row.HasPercent);
+        Assert.Equal($"Reading Q:  {1234:N0} files so far", row.Text);
+    }
+
+    [Fact]
+    public void Stops_only_its_own_drive()
+    {
+        var one = new ScanRow(@"Q:\", "Reading Q:", 0);
+        var other = new ScanRow(@"R:\", "Reading R:", 0);
+        one.Stop();
+        Assert.True(one.Stopped.IsCancellationRequested);
+        Assert.False(other.Stopped.IsCancellationRequested);
+    }
+}
+
 public class PickingSeveralTests
 {
     private const long GB = 1024L * 1024 * 1024;
@@ -173,6 +206,17 @@ public class PickingSeveralTests
 
         Assert.Equal([@"Q:\Code", @"Q:\Codex"], Spot.Outermost(picked).Select(s => s.Path));
         Assert.Equal([@"Q:\Code\Game\a.mp4", @"Q:\Code\b.zip"], Spot.Outermost([Spot.For(game, game.BigFiles[0], 1), Spot.For(code, code.BigFiles[0], 1)]).Select(s => s.Path));
+    }
+
+    // Rescanning used to lose what was picked when it was further down the folder list.
+    [Fact]
+    public void Finds_a_folder_or_file_again_wherever_it_is()
+    {
+        var tree = Tree();
+        Assert.Equal(8 * GB, Spot.At(tree, @"q:\code\game")?.Bytes);
+        Assert.Equal(2 * GB, Spot.At(tree, @"Q:\Code\Game\a.mp4")?.Bytes);
+        Assert.Null(Spot.At(tree, @"Q:\Code\Gone"));
+        Assert.Null(Spot.At(tree, @"Q:\Code\Game\gone.mp4"));
     }
 
     [Fact]
