@@ -15,15 +15,22 @@ See what is filling your disks, what grew overnight, and what is safe to clear. 
 
 You need 64-bit Windows 10 (version 2004 or later) or Windows 11.
 
-There is no ready-made download yet, so for now you build it yourself. You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). In PowerShell, from this folder:
+1. Download `SpaceDaddy-Setup` from the [latest release](https://github.com/miyagisan221b/Space-Daddy/releases/latest).
+2. Open it. It installs for you only, and doesn't need admin rights.
+
+**Windows may warn you, because the app isn't signed.** If you see "Windows protected your PC", choose **More info**, then **Run anyway**. Some antivirus apps may be suspicious too. If Smart App Control is on, Windows may block it with no way past.
+
+To update, download the newer version and open it. Your settings and history stay.
+
+### Build it yourself
+
+With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), run this in PowerShell from this folder:
 
 ```powershell
 .\install.ps1
 ```
 
-It builds the app, installs it for you only, and adds it to the Start menu. It doesn't need admin rights. Run it again to update.
-
-The app isn't signed, so an antivirus may be suspicious of a fresh build.
+It builds the app, installs it for you only, and adds it to the Start menu. Run it again to update.
 
 ## Use
 
