@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Media;
@@ -53,11 +54,37 @@ public sealed class FolderRow(Spot spot, int depth = 0, bool canOpen = false, bo
 {
     private bool _isOpen = isOpen;
 
+    /// <summary>Turns one list into the other by changing as little as possible, so scrolling, focus and what's picked all stay.</summary>
+    public static void Sync(ObservableCollection<FolderRow> rows, IReadOnlyList<FolderRow> wanted)
+    {
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var at = i;
+            while (at < rows.Count && !rows[at].IsSame(wanted[i])) at++;
+            if (at == rows.Count) rows.Insert(i, wanted[i]);
+            else
+            {
+                if (at != i) rows.Move(at, i);
+                rows[i].Update(wanted[i]);
+            }
+        }
+        while (rows.Count > wanted.Count) rows.RemoveAt(rows.Count - 1);
+    }
+
+    private bool IsSame(FolderRow other) => Depth == other.Depth && (Spot.Path ?? Spot.Name).Equals(other.Spot.Path ?? other.Spot.Name, StringComparison.OrdinalIgnoreCase);
+
+    private void Update(FolderRow newer)
+    {
+        if (Spot == newer.Spot && CanOpen == newer.CanOpen && _isOpen == newer._isOpen) return;
+        (Spot, CanOpen, _isOpen) = (newer.Spot, newer.CanOpen, newer._isOpen);
+        PropertyChanged?.Invoke(this, new(null));
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public Spot Spot { get; } = spot;
+    public Spot Spot { get; private set; } = spot;
     public int Depth { get; } = depth;
-    public bool CanOpen { get; } = canOpen;
+    public bool CanOpen { get; private set; } = canOpen;
     public Thickness Indent => new(18 * Depth, 0, 0, 0);
     public double Share => Math.Clamp(Spot.Percent / 100, 0.004, 1);
     public string PercentText => Spot.Percent < 1 ? "under 1%" : $"{Spot.Percent:0}%";

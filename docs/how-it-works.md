@@ -29,6 +29,13 @@ The chart on Overview needs up to 90 checks, but only three numbers from each. `
 
 Each check saves how many files it read, and the next one shows its progress against that. The first scan of a drive only shows a count. Bytes read and folders finished were both tried: they reach 99% in the first moments, because a few huge files, or the top few folders, make up most of the total.
 
+## Live updates
+
+- **`LiveDrive`** asks Windows which folders change on the drive you're looking at. Only that one is watched, and only while the app is open.
+- **`Scanner.LookAt`** reads just the folder that changed. Folders already on the map keep their totals, because their own changes are heard separately. A folder that never stops changing gets a rest 20 times longer than it takes to read.
+- **`FolderRow.Sync`** changes the list in place, so scrolling, focus and what's picked all stay.
+- Watching keeps a drive in use, and Windows won't eject a drive that's in use. `LiveDrive` asks to be told first, then lets go.
+
 ## The star chart
 
 - **`ChartLayout.Spread`** places the constellations so that none overlap, and says so when they can't fit.
@@ -38,7 +45,7 @@ Each check saves how many files it read, and the next one shows its progress aga
 
 ## Choices worth keeping
 
-- **Calm first.** Nothing moves unless you move it. There's one next step on Overview and one notification a night at most. Turning off animations in Windows is respected.
+- **Calm first.** Nothing moves unless you move it, or something in the folder you're looking at changes by more than 2% of it. There's one next step on Overview and one notification a night at most. Turning off animations in Windows is respected.
 - **Plain words.** The space theme is in the pictures, not the buttons. "Move to Recycle Bin" says what it does.
 - **The list matters.** The two maps are drawn by hand, so don't count on a screen reader seeing inside them. Anything the maps can do, the list should do as well.
 - **Wrapper folders are skipped.** If one subfolder holds 98% or more of its parent, people want what's inside it.

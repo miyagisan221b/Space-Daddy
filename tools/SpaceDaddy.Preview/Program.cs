@@ -56,6 +56,7 @@ async Task DrawAsync()
     TextElement.SetForeground(frame, (Brush)Application.Current.FindResource("TextFillColorPrimaryBrush"));
 
     var map = (MapView)window.FindName("MapPage");
+    map.IsLive = false;
     map.Use(MadeUpDrive.Check);
     Lay();
     await map.GoToAsync(@"C:\");

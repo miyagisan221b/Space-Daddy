@@ -5,6 +5,10 @@ namespace SpaceDaddy.Core;
 
 public sealed record ScanProgress(long Files, long Bytes);
 
+/// <param name="Fresh">The folder's own files, and the folders in it that weren't known before.</param>
+/// <param name="Folders">The names of all the folders in it.</param>
+public sealed record Glance(FolderNode Fresh, IReadOnlySet<string> Folders);
+
 public static class Scanner
 {
     // More than this is hardly faster, and makes Windows stall for a second or two at a time, in every program.
@@ -55,6 +59,27 @@ public static class Scanner
         top.AddUp();
         top.Kinds = Enumerable.Range(0, Kinds.Count).ToDictionary(Kinds.NameOf, kind => kinds.Sum(worker => worker[kind]));
         return top;
+    }
+
+    /// <summary>Looks at one folder again without reading the folders inside it that are already known.</summary>
+    /// <returns>Null when it can't be read, or has gone.</returns>
+    public static Glance? LookAt(string path, IReadOnlySet<string> known)
+    {
+        var kinds = new long[Kinds.Count];
+        var fresh = new FolderNode(path, null);
+        Read(fresh, kinds);
+        if (fresh.Unreadable) return null;
+
+        var folders = fresh.Children.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        fresh.Children = [.. fresh.Children.Where(c => !known.Contains(c.Name))];
+        var waiting = new Stack<FolderNode>(fresh.Children);
+        while (waiting.TryPop(out var node))
+        {
+            Read(node, kinds);
+            foreach (var child in node.Children) waiting.Push(child);
+        }
+        fresh.AddUp();
+        return new(fresh, folders);
     }
 
     private static void Read(FolderNode node, long[] kinds)

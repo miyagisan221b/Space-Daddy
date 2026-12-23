@@ -111,6 +111,24 @@ public sealed class FolderNode(string name, FolderNode? parent)
         Grow(fresh.TotalBytes - TotalBytes);
     }
 
+    /// <summary>Takes in a newer look at this one folder. The folders already known here keep their own totals.</summary>
+    /// <returns>True when a folder or big file here arrived, left or changed.</returns>
+    public bool Freshen(Glance glance)
+    {
+        var known = Children.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var kept = Children.Where(c => glance.Folders.Contains(c.Name)).ToList();
+        var others = glance.Fresh.Children.Where(c => !known.Contains(c.Name)).ToList();
+        var added = others.Where(c => c.TotalBytes >= Snapshot.SmallestFolder).ToList();
+        var total = glance.Fresh.OwnBytes + others.Sum(c => c.TotalBytes) + kept.Sum(c => c.TotalBytes);
+        var isDifferent = kept.Count != Children.Length || added.Count > 0 || !BigFiles.ToHashSet().SetEquals(glance.Fresh.BigFiles);
+
+        foreach (var child in added) child.Parent = this;
+        Children = [.. kept, .. added];
+        BigFiles = glance.Fresh.BigFiles;
+        Grow(total - TotalBytes);
+        return isDifferent;
+    }
+
     private void Grow(long bytes)
     {
         for (var node = this; node is not null; node = node.Parent) node.TotalBytes += bytes;

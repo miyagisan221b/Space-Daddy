@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         ScanList.ItemsSource = _scans;
         MapPage.RunScan = RunScanAsync;
         MapPage.StillReading += SayReading;
+        MapPage.FellBehind += drive => SayWhenFree($"A lot changed on {Words.Letter(drive)} at once, so some sizes may be out.", "Rescan drive", () => MapPage.ReadDriveAsync(drive));
         MapPage.Ready += drive => SayWhenFree($"{Words.Letter(drive)} is ready.", "Show me", () => ShowOnMapAsync(drive));
         MapPage.Ask = AskAsync;
         MapPage.DriveWanted += drive => AddDriveAsync(drive).Go();

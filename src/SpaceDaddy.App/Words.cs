@@ -44,10 +44,12 @@ public static class Words
         _ => "Fine and steady",
     };
 
+    public static string Time(DateTimeOffset when) => when.LocalDateTime.ToString("h:mm tt").ToLowerInvariant();
+
     public static string When(DateTimeOffset when)
     {
         var local = when.LocalDateTime;
-        var time = local.ToString("h:mm tt").ToLowerInvariant();
+        var time = Time(when);
         return (DateTime.Today - local.Date).Days switch
         {
             0 => $"today at {time}",

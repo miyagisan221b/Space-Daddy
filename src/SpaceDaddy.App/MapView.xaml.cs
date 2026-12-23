@@ -51,12 +51,17 @@ public partial class MapView : UserControl
     public MapView()
     {
         InitializeComponent();
+        _pulse.Tick += (_, _) => CatchUpAsync().Go();
         foreach (var map in new ISkyMap[] { Chart, Galaxy })
         {
             map.Picked += Pick;
             map.Opened += Open;
             map.Arrived += folder => Visit(folder);
-            map.Hovered += s => Describe(s ?? _picked);
+            map.Hovered += s =>
+            {
+                _isHovering = s is not null;
+                Describe(s ?? _picked);
+            };
             map.Rushing += amount => Rushing?.Invoke(amount);
         }
         _typing.Tick += (_, _) =>
@@ -180,8 +185,10 @@ public partial class MapView : UserControl
     {
         var picked = _picked?.Path;
         var here = _drives[root].Tree.Nearest(path).Outer;
-        Show(here, picked is null ? null : Spot.Inside(here).FirstOrDefault(s => picked.Equals(s.Path, StringComparison.OrdinalIgnoreCase)) ?? Spot.At(_drives[root].Tree, picked));
+        Show(here, picked is null ? null : Find(_drives[root], here, picked));
     }
+
+    private static Spot? Find(Drive drive, FolderNode here, string path) => Spot.Inside(here).FirstOrDefault(s => path.Equals(s.Path, StringComparison.OrdinalIgnoreCase)) ?? Spot.At(drive.Tree, path);
 
     public async Task GoToAsync(string path)
     {
@@ -259,6 +266,8 @@ public partial class MapView : UserControl
     private void Show(FolderNode node, Spot? pick = null)
     {
         _here = node;
+        _drawn = Shape(node);
+        WatchHere();
         EmptyText.Text = node.TotalBytes == 0 ? "This folder is empty." : "";
         Map.GoTo(node);
         if (Root is not null && _drives.TryGetValue(Root, out var drive) && drive.Check != _listed) FillList();
@@ -281,11 +290,16 @@ public partial class MapView : UserControl
         RescanButton.Content = !RescanButton.IsEnabled ? "Reading" : _here?.Above is null ? "Rescan drive" : "Rescan this folder";
     }
 
-    private void ShowChips() => DriveChips.ItemsSource = _roots.Select(r => new DriveInfo(r)).Where(d => d.IsReady).Select(d =>
+    private void ShowChips()
     {
-        var used = 100.0 * (d.TotalSize - d.TotalFreeSpace) / d.TotalSize;
-        return new DriveChip(d.Name, d.Name[..1], IsBeingRead(d.Name) ? "Reading now" : $"{Words.Size(d.TotalFreeSpace)} free", used, used > 95 ? Palette.Act : used > 88 ? Palette.Watch : Palette.Fine, d.Name.Equals(Root, StringComparison.OrdinalIgnoreCase));
-    }).ToList();
+        var chips = _roots.Select(r => new DriveInfo(r)).Where(d => d.IsReady).Select(d =>
+        {
+            var used = 100.0 * (d.TotalSize - d.TotalFreeSpace) / d.TotalSize;
+            return new DriveChip(d.Name, d.Name[..1], IsBeingRead(d.Name) ? "Reading now" : $"{Words.Size(d.TotalFreeSpace)} free", used, used > 95 ? Palette.Act : used > 88 ? Palette.Watch : Palette.Fine, d.Name.Equals(Root, StringComparison.OrdinalIgnoreCase));
+        }).ToList();
+        // Making them again for nothing would take the keyboard focus away.
+        if (DriveChips.ItemsSource is not List<DriveChip> shown || !shown.SequenceEqual(chips)) DriveChips.ItemsSource = chips;
+    }
 
     private void Open(Spot spot)
     {
@@ -310,10 +324,21 @@ public partial class MapView : UserControl
     private void FillList()
     {
         if (_here is null || Root is null || !_drives.TryGetValue(Root, out var drive)) return;
-        var words = Search.Text.Trim();
         SearchHint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-
         _listed = drive.Check;
+        var (rows, note) = RowsFor(drive);
+        _rows = new(rows);
+        _syncing = true;
+        List.ItemsSource = _rows;
+        _syncing = false;
+        ListNote.Text = note;
+        ListNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private (IEnumerable<FolderRow> Rows, string? Note) RowsFor(Drive drive)
+    {
+        var words = Search.Text.Trim();
+        var letter = Words.Letter(drive.Check.Drive);
         string? note = null;
         List<Spot> spots = [];
         if (words.Length > 0)
@@ -321,12 +346,12 @@ public partial class MapView : UserControl
             var folders = drive.Tree.Everything().Where(f => f.Parent is not null && Matches(f.Name)).Select(f => Spot.For(f, drive.Tree.TotalBytes));
             var files = drive.Tree.Everything().SelectMany(f => f.BigFiles.Where(b => Matches(b.Name)).Select(b => Spot.For(f, b, drive.Tree.TotalBytes)));
             spots = [.. folders.Concat(files).OrderByDescending(s => s.Bytes).Take(LongestList)];
-            note = spots.Count == 0 ? $"Nothing over 20 MB on {Words.Letter(Root)} matches." : $"On all of {Words.Letter(Root)}, biggest first.";
+            note = spots.Count == 0 ? $"Nothing over 20 MB on {letter} matches." : $"On all of {letter}, biggest first.";
         }
         else if (FileList.IsChecked == true)
         {
             spots = [.. drive.Tree.Everything().SelectMany(f => f.BigFiles.Select(b => Spot.For(f, b, drive.Tree.TotalBytes))).OrderByDescending(s => s.Bytes).Take(LongestList)];
-            note = drive.Check.Files is null ? "Rescan the drive once to see its big files." : spots.Count == 0 ? $"No files over 20 MB on {Words.Letter(Root)}." : $"On all of {Words.Letter(Root)}, biggest first.";
+            note = drive.Check.Files is null ? "Rescan the drive once to see its big files." : spots.Count == 0 ? $"No files over 20 MB on {letter}." : $"On all of {letter}, biggest first.";
         }
         else if (GrewList.IsChecked == true)
         {
@@ -335,15 +360,10 @@ public partial class MapView : UserControl
         else if (IsKinds)
         {
             _filesByKind = drive.Tree.Everything().SelectMany(f => f.BigFiles.Select(b => Spot.For(f, b, drive.Tree.TotalBytes))).OrderByDescending(s => s.Bytes).ToLookup(s => Kinds.Of(s.Name));
-            note = drive.Check.Kinds is null ? "Rescan the drive once to see this." : $"On all of {Words.Letter(Root)} when it was last read. Open one to see its biggest files.";
+            note = drive.Check.Kinds is null ? "Rescan the drive once to see this." : $"On all of {letter} when it was last read. Open one to see its biggest files.";
         }
 
-        _rows = new(IsTree ? TreeRows(drive.Tree, 0).Concat(Hidden(drive.Check)) : IsKinds ? KindRows(drive.Check) : spots.Select(s => new FolderRow(s)));
-        _syncing = true;
-        List.ItemsSource = _rows;
-        _syncing = false;
-        ListNote.Text = note;
-        ListNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+        return (IsTree ? TreeRows(drive.Tree, 0).Concat(Hidden(drive.Check)) : IsKinds ? KindRows(drive.Check) : spots.Select(s => new FolderRow(s)), note);
 
         bool Matches(string name) => name.Contains(words, StringComparison.CurrentCultureIgnoreCase);
     }
@@ -483,7 +503,7 @@ public partial class MapView : UserControl
         }
         PickedName.Text = spot is not null ? $"{spot.Name}  {Words.Size(spot.Bytes)}"
             : _here is null ? "" : $"{(_here.Parent is null ? Words.Letter(_here.Name) : _here.Name)}  {Words.Size(_here.TotalBytes)}";
-        PickedPath.Text = spot is null ? _here is null || Root is null || !_drives.TryGetValue(Root, out var drive) ? "" : $"Checked {Words.When(drive.Check.TakenAt)}. {(ListChoice.IsChecked == true ? "Open folders with the arrows. Hold Ctrl to pick several." : $"Bigger {(Map == Chart ? "star" : "world")}, more space. Scroll to zoom, drag to move, double-click to go in.")}"
+        PickedPath.Text = spot is null ? _here is null || Root is null || !_drives.TryGetValue(Root, out var drive) ? "" : $"{Freshness(drive.Check)} {(ListChoice.IsChecked == true ? "Open folders with the arrows. Hold Ctrl to pick several." : $"Bigger {(Map == Chart ? "star" : "world")}, more space. Scroll to zoom, drag to move, double-click to go in.")}"
             : spot.Path ?? (spot.Where.Length > 0 ? spot.Where : "Too small to list one by one");
         ShowButtons();
     }
