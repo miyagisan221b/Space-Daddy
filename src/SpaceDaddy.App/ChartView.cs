@@ -365,8 +365,8 @@ public sealed class ChartView : FrameworkElement, ISkyMap
         var drawing = new DrawingGroup();
         using (var draw = drawing.Open())
         {
-            var (thin, strong) = (Line(_hue, 0.17, 1), Line(_hue, 0.3, 1.4));
-            var dashed = new Pen(Palette.Solid(_hue, 0.6, 0.66, 0.25), 1) { DashStyle = new([5, 5], 0) };
+            var (thin, strong) = (Line(_hue, 0.15, 1), Line(_hue, 0.25, 1.4));
+            var dashed = new Pen(Palette.Solid(_hue, 0.6, 0.66, 0.2), 1) { DashStyle = new([5, 5], 0) };
             foreach (var share in new[] { 0.2, 0.4, 0.6, 0.98 }) draw.DrawEllipse(null, thin, new(), share * edge, share * edge);
             draw.DrawEllipse(null, dashed, new(), 0.79 * edge, 0.79 * edge);
             draw.DrawEllipse(null, strong, new(), edge, edge);

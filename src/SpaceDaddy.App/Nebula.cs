@@ -92,7 +92,7 @@ public static class Nebula
     {
         // Dark cyan reads as green, so it leans towards blue.
         var tone = hue is Palette.Cyan ? hue.Value + 14 : hue ?? 0;
-        var (night, cloud) = (Palette.Hsl(tone, 0.42, 0.058), Palette.Hsl(tone, 0.82, 0.22));
+        var (night, cloud) = (Palette.Hsl(tone, 0.36, 0.056), Palette.Hsl(tone, 0.75, 0.18));
         var random = new Random(3);
         double[] grain = [.. Enumerable.Range(0, SkyWidth * SkyHeight).Select(_ => random.NextDouble() - 0.5)];
         return Picture(SkyWidth, SkyHeight, (x, y) =>
@@ -107,7 +107,7 @@ public static class Nebula
             if (hue is not null)
             {
                 var (across, down) = (2.0 * x / SkyWidth - 1, 2.0 * y / SkyHeight - 1);
-                shade = Math.Clamp(shade * 1.05 + 0.34 * Math.Pow(Math.Min(1, (across * across + down * down) / 1.7), 2), 0, 1);
+                shade = Math.Clamp(shade * 0.95 + 0.25 * Math.Pow(Math.Min(1, (across * across + down * down) / 1.7), 2), 0, 1);
                 return (Level(night.R, cloud.R), Level(night.G, cloud.G), Level(night.B, cloud.B), 1);
             }
             return (Level(11, 22 + 58 * warm), Level(14, 58 - 22 * warm), Level(24, 104), 1);
