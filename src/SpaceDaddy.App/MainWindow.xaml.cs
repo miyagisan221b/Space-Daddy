@@ -34,6 +34,9 @@ public partial class MainWindow : Window
     private List<DriveChoice>? _known;
     private string? _historyDrive;
     private int _refreshes;
+    private long _binBytes;
+    private bool _isEmptying;
+    private bool _isSureToClose;
     private bool _hasStarted;
 
     public MainWindow()
@@ -42,6 +45,9 @@ public partial class MainWindow : Window
         if (Place.Load() is { } place) OpenAt(place);
         ScanList.ItemsSource = _scans;
         MapPage.RunScan = RunScanAsync;
+        MapPage.RunJob = (what, expected, work) => RunJobAsync(what, expected, true, work);
+        MapPage.Said += text => Say(text);
+        MapPage.WontFit += (text, action) => Say(text, "Delete for good", action);
         MapPage.StillReading += SayReading;
         MapPage.FellBehind += drive => SayWhenFree($"A lot changed on {Words.Letter(drive)} at once, so some sizes may be out.", "Rescan drive", () => MapPage.ReadDriveAsync(drive));
         MapPage.Ready += drive => SayWhenFree($"{Words.Letter(drive)} is ready.", "Show me", () => ShowOnMapAsync(drive));
@@ -62,7 +68,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await StartAsync();
         Activated += (_, _) =>
         {
-            ShowBin();
+            RefreshBinAsync().Go();
             // A drive may have been plugged in or pulled out since.
             if (_hasStarted) RefreshDrivesAsync(onlyIfChanged: true).Go();
         };
@@ -108,10 +114,24 @@ public partial class MainWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
+        if (!_isSureToClose && _scans.Any(s => !s.IsReading))
+        {
+            e.Cancel = true;
+            CloseAnywayAsync().Go();
+            return;
+        }
         if (e.Cancel || RestoreBounds.IsEmpty) return;
         // Closed before anything showed, so what was there last time is still the best guess.
         var folder = MapPage.CurrentFolder ?? Place.Load()?.Folder;
         new Place(RestoreBounds.Left, RestoreBounds.Top, RestoreBounds.Width, RestoreBounds.Height, WindowState == WindowState.Maximized, MapPage.CurrentView, folder).Save();
+    }
+
+    private async Task CloseAnywayAsync()
+    {
+        if (Cover.Visibility == Visibility.Visible) return;
+        if (!await AskAsync(new("Still deleting", "Closing now stops it part-way. What has gone already stays gone.", "Close anyway", true))) return;
+        _isSureToClose = true;
+        Close();
     }
 
     /// <summary>Someone opened the app again, or clicked its notification.</summary>
@@ -155,7 +175,7 @@ public partial class MainWindow : Window
 
     private async Task OnDriveRemovedAsync()
     {
-        foreach (var scan in _scans.Where(s => !_settings.Drives.Contains(s.Drive, StringComparer.OrdinalIgnoreCase)).ToList()) scan.Stop();
+        foreach (var scan in _scans.Where(s => s.IsReading && !_settings.Drives.Contains(s.Drive, StringComparer.OrdinalIgnoreCase)).ToList()) scan.Stop();
         await RefreshDrivesAsync();
     }
 
@@ -168,6 +188,7 @@ public partial class MainWindow : Window
         var turn = ++_refreshes;
         var since = GrewMonth.IsChecked == true ? OneMonth : GrewWeek.IsChecked == true ? OneWeek : OneNight;
         var settings = _settings;
+        var bin = Task.Run(RecycleBin.Size);
         var drives = await Task.Run(() => settings.ReadyDrives().Select(d =>
         {
             var history = Settings.Snapshots.Readings(d.Name);
@@ -182,6 +203,7 @@ public partial class MainWindow : Window
         // Something newer was asked for while this was reading.
         if (turn != _refreshes) return;
         _drives = drives;
+        _binBytes = await bin;
 
         DriveList.ItemsSource = drives.Select(d => d.Row).ToList();
         ShowHeadline(drives);
@@ -245,7 +267,7 @@ public partial class MainWindow : Window
     private void ShowNext(List<DriveState> drives)
     {
         var ready = _tidy.Sum(t => t.Bytes);
-        var bin = RecycleBin.Size();
+        var bin = _binBytes;
         var worst = Worst(drives);
         if (ready >= WorthMentioning)
             SuggestNext($"{Words.Size(ready)} is past its keep-by date.", "See the list", () => TidyTab.IsChecked = true);
@@ -264,11 +286,16 @@ public partial class MainWindow : Window
         _next = action;
     }
 
+    private async Task RefreshBinAsync()
+    {
+        _binBytes = await Task.Run(RecycleBin.Size);
+        ShowBin();
+    }
+
     private void ShowBin()
     {
-        var size = RecycleBin.Size();
-        BinPanel.Visibility = size >= WorthMentioning ? Visibility.Visible : Visibility.Collapsed;
-        BinText.Text = $"Recycle Bin: {Words.Size(size)}";
+        BinPanel.Visibility = _binBytes >= WorthMentioning ? Visibility.Visible : Visibility.Collapsed;
+        BinText.Text = $"Recycle Bin: {Words.Size(_binBytes)}";
     }
 
     private void ShowOnMap(string path) => ShowOnMapAsync(path).Go();
@@ -289,9 +316,22 @@ public partial class MainWindow : Window
 
     private async void OnEmptyBin(object sender, RoutedEventArgs e)
     {
-        RecycleBin.Empty(Handle);
+        if (_isEmptying || !await AskAsync(new("Empty the Recycle Bin?", $"{Words.Size(_binBytes)} goes for good, from every drive. This can't be undone.", "Empty it", true))) return;
+        _isEmptying = true;
+        // An Undo for something in the bin won't work any more.
         HideNotice();
+        var before = _binBytes;
+        try
+        {
+            await RunJobAsync("Emptying the Recycle Bin", 0, false, (_, _) => RecycleBin.EmptyAsync());
+        }
+        finally
+        {
+            _isEmptying = false;
+        }
         await RefreshOverviewAsync();
+        MapPage.ShowChips();
+        Say(_binBytes < before ? $"Emptied the Recycle Bin. {Words.Size(before - _binBytes)} is free again." : "Windows couldn't empty the Recycle Bin. Something in it may be in use.");
     }
 
     private async void OnCheck(object sender, RoutedEventArgs e)
@@ -337,10 +377,27 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Anything else that takes a while. It shows beside the drives being read, and nothing waits for it.</summary>
+    private async Task RunJobAsync(string what, long expected, bool canStop, Func<IProgress<long>, CancellationToken, Task> work)
+    {
+        var row = new ScanRow("", what, expected, canStop);
+        _scans.Add(row);
+        ShowScans();
+        try
+        {
+            await work(new Progress<long>(row.ReportDone), row.Stopped);
+        }
+        finally
+        {
+            _scans.Remove(row);
+            ShowScans();
+        }
+    }
+
     private void ShowScans()
     {
         BusyBar.Visibility = _scans.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        MapPage.BeingRead = [.. _scans.Select(s => s.Drive)];
+        MapPage.BeingRead = [.. _scans.Where(s => s.IsReading).Select(s => s.Drive)];
     }
 
     private void OnStop(object sender, RoutedEventArgs e) => Item<ScanRow>(sender).Stop();
@@ -378,12 +435,13 @@ public partial class MainWindow : Window
         var chosen = _tidy.Where(t => t.Chosen).SelectMany(t => t.Items).ToList();
         TidyButton.IsEnabled = false;
         var still = await Task.Run(() => chosen.Where(c => RuleFinder.StillClearable(c, _settings.Rules, DateTime.Now)).ToList());
-        var binned = still.Count > 0 ? RecycleBin.Send(Handle, [.. still.Select(c => c.Path)]) : [];
-        var gone = still.Where(c => !RecycleBin.Exists(c.Path)).ToList();
+        var result = new BinResult([], []);
+        if (still.Count > 0) await RunJobAsync($"Moving {Words.Count(still)} to the Recycle Bin", 0, true, async (_, cancel) => result = await RecycleBin.SendAsync([.. still.Select(c => c.Path)], cancel));
+        var gone = await Task.Run(() => still.Where(c => !RecycleBin.Exists(c.Path)).ToList());
         MapPage.TakeOut(gone.Select(c => c.Path));
         await FindTidyAsync();
-        if (gone.Count == 0) Say("Nothing was moved. They're in use, or have changed since.");
-        else SayMoved($"{Words.Count(gone)} ({Words.Size(gone.Sum(c => c.Bytes))})", binned);
+        if (gone.Count > 0) SayMoved($"{Words.Count(gone)} ({Words.Size(gone.Sum(c => c.Bytes))})", result.Moved, result.WontFit.Count > 0 ? " The rest won't fit in it, so they're still here." : "");
+        else Say(result.WontFit.Count > 0 ? "Nothing was moved. The Recycle Bin can't take them. You can delete them for good on Explore." : "Nothing was moved. They're in use, or have changed since.");
     }
 
     // ---- Rules ----
@@ -452,9 +510,9 @@ public partial class MainWindow : Window
 
     // ---- Messages ----
 
-    private void SayMoved(string what, IReadOnlyList<Binned> binned)
+    private void SayMoved(string what, IReadOnlyList<Binned> binned, string more = "")
     {
-        if (binned.Count > 0) Say($"Moved {what} to the Recycle Bin.", "Undo", () => UndoAsync(binned));
+        if (binned.Count > 0) Say($"Moved {what} to the Recycle Bin.{more}", "Undo", () => UndoAsync(binned));
         else Say($"Removed {what}. Space Daddy can't undo this one.");
     }
 

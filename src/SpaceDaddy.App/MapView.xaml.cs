@@ -11,7 +11,7 @@ using SpaceDaddy.Core;
 
 namespace SpaceDaddy.App;
 
-public sealed record DriveChip(string Root, string Letter, string FreeText, double UsedPercent, Brush Colour, bool IsHere)
+public sealed record DriveChip(string Root, string Letter, string FreeText, double UsedPercent, Brush Colour, Brush FreeColour, bool IsHere)
 {
     public string Spoken => $"{Letter}: {FreeText}";
 }
@@ -45,6 +45,7 @@ public partial class MapView : UserControl
     private ILookup<string, Spot> _filesByKind = Array.Empty<Spot>().ToLookup(s => "");
     private IReadOnlyList<DriveChoice> _spareDrives = [];
     private IReadOnlyList<string> _beingRead = [];
+    private readonly HashSet<string> _leaving = new(StringComparer.OrdinalIgnoreCase);
     private int _turn;
     private bool _syncing;
 
@@ -106,6 +107,15 @@ public partial class MapView : UserControl
     /// <summary>Something went to the Recycle Bin: its name, its size, and what can be put back.</summary>
     public event Action<string, long, IReadOnlyList<Binned>>? Moved;
 
+    /// <summary>Something to tell people that needs nothing from them.</summary>
+    public event Action<string>? Said;
+
+    /// <summary>The bin can't take something. The action deletes it for good instead, after asking.</summary>
+    public event Action<string, Func<Task>>? WontFit;
+
+    /// <summary>Runs something slow in the background: what to call it, how much there is to do or 0, and the work.</summary>
+    public Func<string, long, Func<IProgress<long>, CancellationToken, Task>, Task> RunJob { get; set; } = (_, _, work) => work(new Progress<long>(), default);
+
     /// <summary>A rule is wanted for the folders inside this one.</summary>
     public event Action<string>? RuleWanted;
 
@@ -121,7 +131,7 @@ public partial class MapView : UserControl
 
     private bool IsMany => _manyPicked > 1;
 
-    private IReadOnlyList<Spot> Movable => IsMany ? _many : _picked is { Path: not null, IsProtected: false } one ? [one] : [];
+    private IReadOnlyList<Spot> Movable => [.. (IsMany ? _many : _picked is { IsProtected: false } one ? [one] : []).Where(s => s.Path is { } path && !_leaving.Contains(path))];
 
     private string? Root => _here is null ? null : Path.GetPathRoot(_here.Path);
 
@@ -290,12 +300,12 @@ public partial class MapView : UserControl
         RescanButton.Content = !RescanButton.IsEnabled ? "Reading" : _here?.Above is null ? "Rescan drive" : "Rescan this folder";
     }
 
-    private void ShowChips()
+    public void ShowChips()
     {
         var chips = _roots.Select(r => new DriveInfo(r)).Where(d => d.IsReady).Select(d =>
         {
             var used = 100.0 * (d.TotalSize - d.TotalFreeSpace) / d.TotalSize;
-            return new DriveChip(d.Name, d.Name[..1], IsBeingRead(d.Name) ? "Reading now" : $"{Words.Size(d.TotalFreeSpace)} free", used, used > 95 ? Palette.Act : used > 88 ? Palette.Watch : Palette.Fine, d.Name.Equals(Root, StringComparison.OrdinalIgnoreCase));
+            return new DriveChip(d.Name, d.Name[..1], IsBeingRead(d.Name) ? "Reading now" : $"{Words.Size(d.TotalFreeSpace)} free", used, Palette.OfDrive(d.Name), used > 95 ? Palette.Act : used > 88 ? Palette.Watch : Palette.Quiet, d.Name.Equals(Root, StringComparison.OrdinalIgnoreCase));
         }).ToList();
         // Making them again for nothing would take the keyboard focus away.
         if (DriveChips.ItemsSource is not List<DriveChip> shown || !shown.SequenceEqual(chips)) DriveChips.ItemsSource = chips;
@@ -512,8 +522,9 @@ public partial class MapView : UserControl
     {
         GoInButton.IsEnabled = _picked?.Folder is { HasInside: true };
         ExplorerButton.IsEnabled = _picked?.Path is not null;
-        BinButton.IsEnabled = Movable.Count > 0;
-        BinButton.ToolTip = !BinButton.IsEnabled && (IsMany || _picked?.Path is not null) ? "Windows or your programs need this" : null;
+        BinButton.IsEnabled = EraseButton.IsEnabled = Movable.Count > 0;
+        BinButton.ToolTip = EraseButton.ToolTip = BinButton.IsEnabled || !IsMany && _picked?.Path is null ? null
+            : _leaving.Count > 0 && (_picked?.Path is not { } path || _leaving.Contains(path)) ? "It's already on its way out" : "Windows or your programs need this";
     }
 
     private static void ShowInExplorer(Spot spot) => Process.Start("explorer.exe", spot.File is not null ? $"/select,\"{spot.Path}\"" : $"\"{spot.Path}\"");
@@ -523,24 +534,74 @@ public partial class MapView : UserControl
         var chosen = Movable;
         if (chosen.Count == 0 || !await Ask(AskToMove(chosen))) return;
 
-        var window = Window.GetWindow(this);
-        var binned = RecycleBin.Send(window is null ? 0 : new WindowInteropHelper(window).Handle, [.. chosen.Select(s => s.Path).OfType<string>()]);
-        var gone = chosen.Where(s => s.Path is { } path && !RecycleBin.Exists(path)).ToList();
-        if (gone.Count > 0)
-        {
-            TakeOut(gone.Select(s => s.Path).OfType<string>());
-            Moved?.Invoke(gone.Count == 1 ? gone[0].Name : $"{gone.Count} things", gone.Sum(s => s.Bytes), binned);
-        }
-        if (gone.Count < chosen.Count) PickedPath.Text = "Some of it is still there. A program may be using it. Rescan to see what's left.";
+        var result = new BinResult([], []);
+        var gone = await RemoveAsync(chosen, $"Moving {NameOf(chosen)} to the Recycle Bin", 0, async (paths, _, cancel) => result = await RecycleBin.SendAsync(paths, cancel));
+        if (gone.Count > 0) Moved?.Invoke(NameOf(gone), gone.Sum(s => s.Bytes), result.Moved);
+        var tooBig = chosen.Where(s => result.WontFit.Contains(s.Path)).ToList();
+        if (tooBig.Count > 0) WontFit?.Invoke($"The Recycle Bin can't take {NameOf(tooBig)} ({Words.Size(tooBig.Sum(s => s.Bytes))}), so it's still there.", () => EraseAsync(tooBig));
+        else if (gone.Count == 0) Said?.Invoke($"{NameOf(chosen)} is still there. A program may be using it.");
     }
+
+    internal async Task EraseAsync(IReadOnlyList<Spot> chosen)
+    {
+        if (chosen.Count == 0 || !await Ask(AskToErase(chosen))) return;
+
+        var result = new Erased(0, false);
+        var gone = await RemoveAsync(chosen, $"Deleting {NameOf(chosen)}", Math.Max(1, chosen.Sum(s => s.Bytes)), async (paths, progress, cancel) => result = await Task.Run(() => Eraser.Erase(paths, progress, cancel)));
+        var left = chosen.Except(gone).ToList();
+        if (left.Count == 0)
+        {
+            Said?.Invoke($"Deleted {NameOf(gone)} ({Words.Size(gone.Sum(s => s.Bytes))}) for good.");
+            return;
+        }
+        Said?.Invoke(result.WasStopped ? $"Stopped. Some of {NameOf(left)} may have gone already." : $"Some of {NameOf(left)} is still there. A program may be using it.");
+        foreach (var folder in left.Select(s => s.Folder ?? s.Owner).OfType<FolderNode>().Distinct()) await RescanAsync(folder);
+    }
+
+    /// <summary>Runs the work without holding anything up, then takes what went off the map.</summary>
+    /// <returns>The ones that have gone.</returns>
+    private async Task<IReadOnlyList<Spot>> RemoveAsync(IReadOnlyList<Spot> chosen, string what, long expected, Func<IReadOnlyList<string>, IProgress<long>, CancellationToken, Task> work)
+    {
+        var paths = chosen.Select(s => s.Path).OfType<string>().Where(_leaving.Add).ToList();
+        ShowButtons();
+        try
+        {
+            if (paths.Count > 0) await RunJob(what, expected, (progress, cancel) => work(paths, progress, cancel));
+            var gone = await Task.Run(() => chosen.Where(s => s.Path is { } path && !RecycleBin.Exists(path)).ToList());
+            TakeOut(gone.Select(s => s.Path).OfType<string>());
+            return gone;
+        }
+        finally
+        {
+            _leaving.ExceptWith(paths);
+            ShowButtons();
+        }
+    }
+
+    // Live updates leave these alone until it's over, or the same change would be counted twice.
+    private bool IsLosing(string folder) => _leaving.Any(p => Protected.IsAtOrInside(folder, p) || folder.Equals(Path.GetDirectoryName(p), StringComparison.OrdinalIgnoreCase));
+
+    private static string NameOf(IReadOnlyList<Spot> spots) => spots is [var one] ? one.Name : $"{spots.Count} things";
 
     internal static Question AskToMove(IReadOnlyList<Spot> chosen)
     {
         const string later = "You can put it back until you empty the bin.";
         if (chosen is [var one]) return new($"Move {one.Name} to the Recycle Bin?", $"{Words.Size(one.Bytes)} in {Path.GetDirectoryName(one.Path)}\n\n{later}", "Move it");
+        return new($"Move {chosen.Count} things ({Words.Size(chosen.Sum(s => s.Bytes))}) to the Recycle Bin?", $"{Names(chosen)}\n\n{later.Replace("it back", "them back")}", "Move them");
+    }
+
+    internal static Question AskToErase(IReadOnlyList<Spot> chosen)
+    {
+        const string never = "This can't be undone. It doesn't go to the Recycle Bin.";
+        if (chosen is [var one]) return new($"Delete {one.Name} for good?", $"{Words.Size(one.Bytes)} in {Path.GetDirectoryName(one.Path)}\n\n{never}", "Delete it for good", true);
+        return new($"Delete {chosen.Count} things ({Words.Size(chosen.Sum(s => s.Bytes))}) for good?", $"{Names(chosen)}\n\n{never.Replace("It doesn't", "They don't")}", "Delete them for good", true);
+    }
+
+    private static string Names(IReadOnlyList<Spot> chosen)
+    {
         var names = string.Join("\n", chosen.OrderByDescending(s => s.Bytes).Take(NamesToAsk).Select(s => $"{s.Name}  ({Words.Size(s.Bytes)})"));
         var more = chosen.Count > NamesToAsk ? $"\nand {chosen.Count - NamesToAsk} more" : "";
-        return new($"Move {chosen.Count} things ({Words.Size(chosen.Sum(s => s.Bytes))}) to the Recycle Bin?", $"{names}{more}\n\n{later.Replace("it back", "them back")}", "Move them");
+        return names + more;
     }
 
     /// <summary>These have left the disk, so take them off the map without a new scan.</summary>
@@ -608,7 +669,7 @@ public partial class MapView : UserControl
 
     private async Task RescanAsync(FolderNode? folder)
     {
-        if (folder is null || Root is not { } root || IsBeingRead(root)) return;
+        if (folder is null || Path.GetPathRoot(folder.Path) is not { } root || IsBeingRead(root)) return;
         // If it has gone, the folder it was in is what changed.
         while (folder.Parent is { } parent && !Directory.Exists(folder.Path)) folder = parent;
         if (folder.Parent is null)
@@ -762,6 +823,8 @@ public partial class MapView : UserControl
 
     private void OnBin(object sender, RoutedEventArgs e) => MoveToBinAsync().Go();
 
+    private void OnErase(object sender, RoutedEventArgs e) => EraseAsync(Movable).Go();
+
     private void OnAddDrive(object sender, RoutedEventArgs e) => AddDriveMenu().IsOpen = true;
 
     private ContextMenu AddDriveMenu()
@@ -806,6 +869,7 @@ public partial class MapView : UserControl
         else if (modifiers == ModifierKeys.Control && key == Key.F) Search.Focus();
         else if (key == Key.F5) RescanAsync(_here).Go();
         else if (key == Key.Escape && Search.Text.Length > 0) Search.Clear();
+        else if (modifiers == ModifierKeys.Shift && key == Key.Delete && !Search.IsKeyboardFocused && Movable.Count > 0) EraseAsync(Movable).Go();
         else if (Search.IsKeyboardFocused || modifiers != ModifierKeys.None) return false;
         else if (key is Key.Left or Key.Right) return StepTree(key);
         else if (key == Key.Back) GoUp();

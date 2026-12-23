@@ -19,9 +19,9 @@ public sealed class HistoryChart : FrameworkElement
 
     private static readonly Brush Ink = Palette.Solid(230, 0.3, 0.74, 1);
     private static readonly Brush Bright = Palette.Solid(230, 1, 0.98, 1);
-    private static readonly Brush Fill = Palette.Solid(192, 0.89, 0.7, 0.1);
-    private static readonly Brush Tip = Palette.Solid(230, 0.4, 0.22, 1);
-    private static readonly Pen Line = Solid(Palette.Solid(192, 0.89, 0.7, 1), 2);
+    private static readonly Brush Fill = Palette.Solid(Palette.Cyan, 0.99, 0.6, 0.12);
+    private static readonly Brush Tip = Palette.Solid(220, 0.3, 0.2, 1);
+    private static readonly Pen Line = Solid(Palette.Solid(Palette.Cyan, 0.99, 0.6, 1), 2);
     private static readonly Pen Grid = Solid(Palette.Solid(230, 0.4, 0.8, 0.15), 1);
     private static readonly Pen Cross = Solid(Palette.Solid(230, 0.4, 0.8, 0.5), 1);
     private static readonly Typeface Face = new("Segoe UI");

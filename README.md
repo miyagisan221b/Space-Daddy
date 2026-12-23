@@ -7,7 +7,8 @@ See what is filling your disks, what grew overnight, and what is safe to clear. 
 - **One look tells you where the space went.** Each folder is a constellation. A bigger star means more space.
 - **It opens on your last scan.** Only the first scan of a drive makes you wait.
 - **It remembers.** A nightly check notes folder sizes, so it can tell you what grew and show your free space over time.
-- **It's careful.** Things go to the Recycle Bin, and never without you pressing a button.
+- **It's careful.** Things go to the Recycle Bin unless you choose **Delete for good**, and never without you pressing a button.
+- **It never makes you wait.** Reading and deleting happen in the background, so you can keep looking around.
 - **It's private.** Everything stays on your PC. The app never goes online.
 
 ## Install
@@ -48,12 +49,13 @@ Sizes update by themselves while you look at a drive. That covers changes since 
 | Double-click | Go into a folder |
 | Scroll | Zoom. Keep going to enter a folder or leave it |
 | Drag | Move around |
-| Right-click | Go in, show in Explorer, copy the path, set a rule, or move to the Recycle Bin |
+| Right-click | Go in, show in Explorer, copy the path, rescan, set a rule, move to the Recycle Bin, or delete for good |
 | Backspace | Go up a folder |
 | Left and right arrows, in the folder list | Close and open a folder |
 | Alt+Left and Alt+Right, or the mouse side buttons | Go back and forward |
 | Ctrl+F | Find a folder or big file on this drive |
 | Delete | Move the picked thing to the Recycle Bin. It asks first |
+| Shift+Delete | Delete the picked thing for good. It asks first, and it can't be undone |
 | Ctrl+Z | Put it back, while the Undo message is showing |
 | F5 | Read this folder again |
 | Ctrl+1 to Ctrl+4 | Switch between Explore, Overview, Tidy and Settings |
@@ -104,7 +106,8 @@ Use two backslashes in paths. Drives of 8 TB or more are left out to begin with,
 ## What it will and won't do
 
 - **It only moves things when you say so.** Explore asks first. Tidy lists everything first, and the button moves whatever is ticked.
-- **Moved things go to the Recycle Bin**, and a message offers to undo it. If something is too big for the bin, Windows warns you before deleting it for good.
+- **Moved things go to the Recycle Bin**, and a message offers to undo it. If something is too big for the bin, it's left where it is and the app says so.
+- **Delete for good skips the bin.** It asks first with a red button, and never touches what Windows or your programs need.
 - **It never offers** the Windows folder, program folders, Windows' own system files at the top of a drive, or your whole user folder. That goes for rules too.
 - **It checks again** just before tidying. A folder that has been used since is left alone.
 - **The nightly check never changes your files.** It runs at 3:45 am, or when the PC is next on, but doesn't start on battery. It sends one notification at most: when a drive is getting full, or something grew by 20 GB or more. Click it to open Overview. You can change all of this in Settings.

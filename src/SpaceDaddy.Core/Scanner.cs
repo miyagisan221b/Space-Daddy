@@ -16,7 +16,7 @@ public static class Scanner
     private const int ProgressEveryFolders = 2000;
 
     // Without this prefix Windows trims a trailing dot or space from a name, so a folder called "x." opens its parent and never ends.
-    private const string ExactName = @"\\?\";
+    internal const string ExactName = @"\\?\";
 
     private const FileAttributes OnlineOnly = (FileAttributes)0x00400000 | FileAttributes.Offline;
 

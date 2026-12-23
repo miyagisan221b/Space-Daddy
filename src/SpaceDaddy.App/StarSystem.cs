@@ -37,8 +37,8 @@ public sealed record StarSystem(Body[] Bodies, Point[] Dust)
 /// <summary>Each folder keeps one colour for as long as it's loaded. Things inside it are close relatives of that colour.</summary>
 public static class Hues
 {
-    private const double Drive = 230;
-    private static readonly double[] TopLevel = [205, 268, 335, 24, 160, 46, 300, 185, 350, 130];
+    private const double Drive = 212;
+    private static readonly double[] TopLevel = [Palette.Cyan, Palette.Violet, Palette.Amber, Palette.Teal, 222, 320, Palette.Gold, 285, 205, 12];
     private static readonly ConditionalWeakTable<FolderNode, object> Known = [];
 
     public static double Of(FolderNode folder)

@@ -15,6 +15,7 @@
             <Separator />
             <MenuItem Header="Only keep recent things in here" Tag="Rule" Click="OnRule" />
             <MenuItem Header="Move to Recycle Bin" Tag="Bin" InputGestureText="Delete" Click="OnBin" />
+            <MenuItem Header="Delete for good" Tag="Bin" InputGestureText="Shift+Delete" Click="OnErase" />
         </ContextMenu>
     </UserControl.Resources>
 
@@ -53,11 +54,11 @@
                             <StackPanel Orientation="Horizontal">
                                 <Grid Width="36" Height="36" Margin="0,0,9,0">
                                     <local:Gauge Percent="{Binding UsedPercent}" Colour="{Binding Colour}" />
-                                    <TextBlock Text="{Binding Letter}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Letter}" Foreground="{Binding Colour}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Grid>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Letter, StringFormat=Drive {0}}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                    <TextBlock Text="{Binding FreeText}" FontSize="13" />
+                                    <TextBlock Text="{Binding FreeText}" Foreground="{Binding FreeColour}" FontSize="13" />
                                 </StackPanel>
                             </StackPanel>
                         </RadioButton>
@@ -133,7 +134,8 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="GoInButton" Click="OnGoIn" Margin="0,0,8,0" AutomationProperties.Name="Go in"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A3;" Style="{StaticResource Glyph}" /><TextBlock Text="Go in" /></StackPanel></Button>
                     <Button x:Name="ExplorerButton" Click="OnExplorer" Margin="0,0,8,0" AutomationProperties.Name="Show in Explorer"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" /><TextBlock Text="Show in Explorer" /></StackPanel></Button>
-                    <Button x:Name="BinButton" Click="OnBin" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Move to Recycle Bin"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" /><TextBlock Text="Move to Recycle Bin" /></StackPanel></Button>
+                    <Button x:Name="BinButton" Click="OnBin" Margin="0,0,8,0" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Move to Recycle Bin"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" /><TextBlock Text="Move to Recycle Bin" /></StackPanel></Button>
+                    <Button x:Name="EraseButton" Click="OnErase" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Delete for good"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="12" /><TextBlock Text="Delete for good" /></StackPanel></Button>
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock x:Name="PickedName" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />

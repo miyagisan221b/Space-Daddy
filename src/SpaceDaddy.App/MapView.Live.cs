@@ -69,7 +69,8 @@ public partial class MapView
             StopWatching();
             return;
         }
-        if (live.HasMissedSome()) FellBehind?.Invoke(live.Root);
+        // Deleting a lot of files can cause this too, but then the app already knows what went.
+        if (live.HasMissedSome() && _leaving.Count == 0) FellBehind?.Invoke(live.Root);
 
         _isCatchingUp = true;
         try
@@ -79,7 +80,7 @@ public partial class MapView
             while (waiting.TryDequeue(out var node))
             {
                 var path = node.Path;
-                if (_resting.TryGetValue(path, out var until) && _clock.Elapsed < until)
+                if (_resting.TryGetValue(path, out var until) && _clock.Elapsed < until || IsLosing(path))
                 {
                     live.PutBack(path);
                     continue;

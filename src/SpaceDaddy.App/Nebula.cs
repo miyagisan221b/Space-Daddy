@@ -60,7 +60,7 @@ public static class Nebula
             var shade = Math.Clamp(gas * 0.55, 0, 1);
             // A little grain hides the steps between such dark colours.
             var speck = grain[y * SkyWidth + x];
-            return (Level(8, 26 + 72 * warm), Level(12, 60 - 22 * warm), Level(27, 118), 1);
+            return (Level(11, 22 + 58 * warm), Level(14, 58 - 22 * warm), Level(24, 104), 1);
 
             byte Level(double dark, double bright) => (byte)Math.Clamp(dark + (bright - dark) * shade + speck * 2.4, 0, 255);
         });

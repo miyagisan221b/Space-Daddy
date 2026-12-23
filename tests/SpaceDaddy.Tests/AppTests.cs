@@ -11,7 +11,7 @@ public class RecycleBinTests
 {
     // Uses the real Recycle Bin, with tiny files that are taken straight back out.
     [Fact]
-    public void Undo_puts_folders_and_files_back_as_they_were()
+    public async Task Undo_puts_folders_and_files_back_as_they_were()
     {
         using var temp = new TempFolder();
         temp.File(@"old\deep\a.bin", 300);
@@ -19,7 +19,7 @@ public class RecycleBinTests
         var folder = Path.Combine(temp.Path, "old");
         var file = Path.Combine(temp.Path, "b.bin");
 
-        var binned = RecycleBin.Send(0, [folder, file]);
+        var binned = (await RecycleBin.SendAsync([folder, file])).Moved;
         Assert.False(RecycleBin.Exists(folder) || RecycleBin.Exists(file));
         Assert.Equal(2, binned.Count);
         Assert.All(binned, b => Assert.True(RecycleBin.PutBack(b)));
@@ -30,13 +30,41 @@ public class RecycleBinTests
         Assert.All(binned, b => Assert.False(RecycleBin.PutBack(b)));
     }
 
+    // Windows deletes these for good without a word, so they must never get as far as Windows.
     [Fact]
-    public void Undo_never_replaces_something_newer()
+    public async Task Leaves_alone_what_the_bin_cannot_take()
+    {
+        using var temp = new TempFolder();
+        temp.File(@"big\a.bin", 60);
+        temp.File(@"big\deep\b.bin", 60);
+        temp.File("small.bin", 60);
+        var big = Path.Combine(temp.Path, "big");
+        var small = Path.Combine(temp.Path, "small.bin");
+
+        var result = await RecycleBin.SendAsync([big, small], _ => 100);
+        Assert.Equal([big], result.WontFit);
+        Assert.True(File.Exists(Path.Combine(big, "deep", "b.bin")));
+        var moved = Assert.Single(result.Moved);
+        Assert.True(RecycleBin.PutBack(moved));
+
+        Assert.Equal([small], (await RecycleBin.SendAsync([small], _ => 0)).WontFit);
+        Assert.True(File.Exists(small));
+    }
+
+    [Fact]
+    public void Knows_how_much_the_bin_takes()
+    {
+        var root = Path.GetPathRoot(Environment.SystemDirectory)!;
+        Assert.InRange(BinLimit.Of(Environment.SystemDirectory), 0, new DriveInfo(root).TotalSize);
+    }
+
+    [Fact]
+    public async Task Undo_never_replaces_something_newer()
     {
         using var temp = new TempFolder();
         temp.File("a.bin", 10);
         var file = Path.Combine(temp.Path, "a.bin");
-        var binned = Assert.Single(RecycleBin.Send(0, [file]));
+        var binned = Assert.Single((await RecycleBin.SendAsync([file])).Moved);
         temp.File("a.bin", 99);
 
         Assert.False(RecycleBin.PutBack(binned));

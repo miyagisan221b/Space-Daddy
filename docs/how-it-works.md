@@ -55,6 +55,8 @@ Each check saves how many files it read, and the next one shows its progress aga
 ## Traps
 
 - **Names ending in a dot or space.** Windows quietly trims them, so a folder called `x.` opens its parent and a scan never ends. The `\\?\` prefix in `Scanner` stops that.
+- **Deleting never holds up the window.** `RecycleBin` and `Eraser` work in the background, and each shows as a row with a Stop button. Emptying the bin has no Stop, because Windows doesn't offer one.
+- **`BinLimit` measures before anything goes to the bin.** Windows deletes a thing for good if it's bigger than the bin's limit. When asked to work quietly it doesn't say so, and nothing in its reply gives it away. So the app reads the limit and never hands over anything bigger.
 - **Undo reads the Recycle Bin's own files.** Windows keeps each deleted thing as `$R...` with a note, `$I...`, saying where it came from. The format isn't documented but hasn't changed since Windows 10. If a note can't be read, the app just doesn't offer Undo.
 - **OneDrive folders look like links.** They're reparse points that hold real files. `Links.PointsElsewhere` tells them apart from junctions and symlinks.
 - **Don't create `SpaceDaddy.App.App` in a tool or a test.** WPF runs its start-up code by itself, which opens the real window. Use a plain `Application`, as `SpaceDaddy.Preview` does.

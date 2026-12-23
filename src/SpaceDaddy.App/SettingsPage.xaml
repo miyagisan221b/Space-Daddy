@@ -8,6 +8,7 @@
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{DynamicResource Display}" />
             <Setter Property="FontSize" Value="18" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,28,0,4" />
@@ -24,8 +25,13 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="820" Margin="0,0,12,0">
-            <TextBlock Text="Settings" FontSize="32" FontWeight="SemiBold" />
-            <TextBlock Text="Changes are saved as you make them." Style="{StaticResource Quiet}" FontSize="17" Margin="0,4,0,0" />
+            <DockPanel>
+                <Image Source="Art/settings.png" Style="{DynamicResource Art}" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Settings" Style="{DynamicResource Title}" />
+                    <TextBlock Text="Changes are saved as you make them." Style="{StaticResource Quiet}" FontSize="17" Margin="0,4,0,0" />
+                </StackPanel>
+            </DockPanel>
 
             <TextBlock Text="Drives" Style="{StaticResource Heading}" />
             <TextBlock Text="Tick the ones to show and check." Style="{StaticResource Quiet}" />

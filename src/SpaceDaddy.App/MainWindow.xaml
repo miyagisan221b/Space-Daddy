@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:SpaceDaddy.App"
         Title="Space Daddy" Width="1420" Height="900" MinWidth="1000" MinHeight="560"
-        WindowStartupLocation="CenterScreen" FontSize="15" Background="#06080F" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+        WindowStartupLocation="CenterScreen" FontSize="15" Background="#0B0E18" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Shown" />
         <Style x:Key="Quiet" TargetType="TextBlock">
@@ -11,6 +11,7 @@
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Display}" />
             <Setter Property="FontSize" Value="18" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,28,0,10" />
@@ -33,7 +34,7 @@
     <Grid>
     <local:StarField x:Name="Stars" />
     <DockPanel>
-        <Border DockPanel.Dock="Top" Panel.ZIndex="1" Padding="24,10" Background="#F0131A30" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
+        <Border DockPanel.Dock="Top" Panel.ZIndex="1" Padding="24,10" Background="#F0161B2B" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -41,21 +42,21 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Image Source="Logo.png" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" />
-                    <TextBlock Text="Space Daddy" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Image Source="Logo.png" Width="52" Height="52" RenderOptions.BitmapScalingMode="HighQuality" Margin="-6,-7,10,-7" />
+                    <TextBlock Text="Space Daddy" FontFamily="{StaticResource Display}" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <RadioButton x:Name="MapTab" IsChecked="True" Style="{StaticResource Choice}" Padding="16,9" Checked="OnTab" AutomationProperties.Name="Explore">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE774;" Style="{StaticResource Glyph}" /><TextBlock Text="Explore" /></StackPanel>
+                        <StackPanel Orientation="Horizontal"><Image Source="Art/explore.png" Width="28" Height="28" Margin="-4,-3,9,-3" RenderOptions.BitmapScalingMode="HighQuality" /><TextBlock Text="Explore" VerticalAlignment="Center" /></StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="OverviewTab" Style="{StaticResource Choice}" Padding="16,9" Checked="OnTab" AutomationProperties.Name="Overview">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDA2;" Style="{StaticResource Glyph}" /><TextBlock Text="Overview" /></StackPanel>
+                        <StackPanel Orientation="Horizontal"><Image Source="Art/overview.png" Width="28" Height="28" Margin="-4,-3,9,-3" RenderOptions.BitmapScalingMode="HighQuality" /><TextBlock Text="Overview" VerticalAlignment="Center" /></StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="TidyTab" Style="{StaticResource Choice}" Padding="16,9" Checked="OnTab" AutomationProperties.Name="Tidy">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEA99;" Style="{StaticResource Glyph}" /><TextBlock Text="Tidy" /></StackPanel>
+                        <StackPanel Orientation="Horizontal"><Image Source="Art/tidy.png" Width="28" Height="28" Margin="-4,-3,9,-3" RenderOptions.BitmapScalingMode="HighQuality" /><TextBlock Text="Tidy" VerticalAlignment="Center" /></StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="SettingsTab" Style="{StaticResource Choice}" Padding="16,9" Margin="0" Checked="OnTab" AutomationProperties.Name="Settings">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" /><TextBlock Text="Settings" /></StackPanel>
+                        <StackPanel Orientation="Horizontal"><Image Source="Art/settings.png" Width="28" Height="28" Margin="-4,-3,9,-3" RenderOptions.BitmapScalingMode="HighQuality" /><TextBlock Text="Settings" VerticalAlignment="Center" /></StackPanel>
                     </RadioButton>
                 </StackPanel>
                 <DockPanel x:Name="BinPanel" Grid.Column="2" HorizontalAlignment="Right" Visibility="Collapsed">
@@ -72,8 +73,8 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type local:ScanRow}">
                         <DockPanel Width="430" Margin="0,3,24,3">
-                            <Button DockPanel.Dock="Right" Content="Stop" Padding="12,5" Click="OnStop" AutomationProperties.Name="{Binding SpokenStop}" />
-                            <ProgressBar DockPanel.Dock="Right" Width="130" Height="8" Value="{Binding Percent, Mode=OneWay}" Visibility="{Binding HasPercent, Converter={StaticResource Shown}}" VerticalAlignment="Center" Margin="16,0" AutomationProperties.Name="How far along" />
+                            <Button DockPanel.Dock="Right" Content="Stop" Padding="12,5" Click="OnStop" Visibility="{Binding CanStop, Converter={StaticResource Shown}}" AutomationProperties.Name="{Binding SpokenStop}" />
+                            <ProgressBar DockPanel.Dock="Right" Width="130" Height="8" Value="{Binding Percent, Mode=OneWay}" Foreground="{StaticResource Cyan}" Visibility="{Binding HasPercent, Converter={StaticResource Shown}}" VerticalAlignment="Center" Margin="16,0" AutomationProperties.Name="How far along" />
                             <TextBlock Text="{Binding Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </DataTemplate>
@@ -86,8 +87,13 @@
 
             <ScrollViewer x:Name="OverviewPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel MaxWidth="820" HorizontalAlignment="Stretch" Margin="0,0,12,0">
-                    <TextBlock x:Name="Headline" FontSize="32" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock x:Name="Subline" Style="{StaticResource Quiet}" FontSize="17" Margin="0,4,0,20" />
+                    <DockPanel Margin="0,0,0,20">
+                        <Image Source="Art/overview.png" Style="{StaticResource Art}" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="Headline" Style="{StaticResource Title}" />
+                            <TextBlock x:Name="Subline" Style="{StaticResource Quiet}" FontSize="17" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </DockPanel>
 
                     <Border Style="{StaticResource Card}">
                         <DockPanel>
@@ -114,7 +120,7 @@
                                             <ColumnDefinition Width="190" />
                                             <ColumnDefinition Width="170" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Name}" Foreground="{Binding DriveColour}" FontFamily="{StaticResource Display}" FontWeight="SemiBold" FontSize="19" VerticalAlignment="Center" />
                                         <ProgressBar Grid.Column="1" Value="{Binding UsedPercent, Mode=OneTime}" Foreground="{Binding Colour}" Height="8" VerticalAlignment="Center" Margin="0,0,20,0" />
                                         <TextBlock Grid.Column="2" Text="{Binding FreeText}" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
@@ -172,8 +178,13 @@
             </ScrollViewer>
 
             <DockPanel x:Name="TidyPage" Visibility="Collapsed">
-                <TextBlock x:Name="TidyTitle" DockPanel.Dock="Top" FontSize="32" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock x:Name="TidyNote" DockPanel.Dock="Top" Style="{StaticResource Quiet}" FontSize="17" Margin="0,4,0,16" />
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+                    <Image Source="Art/tidy.png" Style="{StaticResource Art}" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="TidyTitle" Style="{StaticResource Title}" />
+                        <TextBlock x:Name="TidyNote" Style="{StaticResource Quiet}" FontSize="17" Margin="0,4,0,0" />
+                    </StackPanel>
+                </DockPanel>
                 <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
                     <Button x:Name="TidyButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Padding="20,10" Click="OnTidy" />
                     <Button DockPanel.Dock="Left" Content="Add a rule" Click="OnAddRule" />
@@ -228,7 +239,7 @@
         </DockPanel>
     </DockPanel>
 
-    <Border x:Name="Notice" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="24,0,24,112" MaxWidth="720" CornerRadius="14" Padding="18,10,10,10" Background="#F8222B50" BorderBrush="{StaticResource Aurora}" BorderThickness="1">
+    <Border x:Name="Notice" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="24,0,24,112" MaxWidth="720" CornerRadius="14" Padding="18,10,10,10" Background="#F8222B3F" BorderBrush="{StaticResource Neon}" BorderThickness="1">
         <DockPanel>
             <Button DockPanel.Dock="Right" Content="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0" Margin="6,0,0,0" Click="OnCloseNotice" AutomationProperties.Name="Close this message" />
             <Button x:Name="NoticeButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Padding="16,7" Margin="18,0,0,0" Click="OnNotice" />
@@ -236,9 +247,9 @@
         </DockPanel>
     </Border>
 
-    <Grid x:Name="Cover" Visibility="Collapsed" Background="#CC060810" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
+    <Grid x:Name="Cover" Visibility="Collapsed" Background="#CC080B14" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-            <Border x:Name="CoverCard" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" CornerRadius="20" Padding="32,28" Background="#FF131A30" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" />
+            <Border x:Name="CoverCard" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" CornerRadius="20" Padding="32,28" Background="#FF1A2031" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" />
         </ScrollViewer>
     </Grid>
     </Grid>

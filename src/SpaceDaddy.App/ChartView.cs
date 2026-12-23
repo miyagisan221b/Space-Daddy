@@ -23,6 +23,7 @@ public sealed class ChartView : FrameworkElement, ISkyMap
     private const double RaysFrom = 12;
     private static readonly Geometry Rays = MakeRays();
     private static readonly (double Orbit, double Degrees, double Share)[] Planets = [(2, 200, 0.24), (2.75, 28, 0.3), (3.5, 150, 0.16)];
+    private static readonly double[] Sparks = [0.35, 0.62, 0.8, 3.5, 3.72, 5.4];
     private static readonly Geometry[] Rocks = [.. Enumerable.Range(0, 4).Select(Rock)];
 
     /// <summary>What the eye sees: a point on the chart lands on the screen at Shift plus the point times Scale, from the middle.</summary>
@@ -471,7 +472,10 @@ public sealed class ChartView : FrameworkElement, ISkyMap
         for (var i = 0; i < 3; i++)
         {
             var reach = r * (2 + 0.75 * i);
-            draw.DrawEllipse(null, Line(hue, 0.5 - 0.1 * i, 1.2), new(), reach, 0.36 * reach);
+            // The outer one is a gold sweep with sparks along it.
+            draw.DrawEllipse(null, i == 2 ? Line(Palette.Gold, 0.75, 1.4) : Line(hue, 0.5 - 0.1 * i, 1.2), new(), reach, 0.36 * reach);
+            if (i < 2) continue;
+            foreach (var degrees in Sparks) draw.DrawEllipse(Palette.Solid(Palette.Gold, 0.9, 0.82, 1), null, new(reach * Math.Cos(degrees), 0.36 * reach * Math.Sin(degrees)), 1.3, 1.3);
         }
         draw.Pop();
 
@@ -503,8 +507,14 @@ public sealed class ChartView : FrameworkElement, ISkyMap
         }
     }
 
-    private static void DrawPick(DrawingContext draw, Point at, double reach) =>
-        draw.DrawEllipse(null, new Pen(Brushes.White, 1.6) { DashStyle = new([3, 3], 0) }, at, reach + 5, reach + 5);
+    // A brass ring with a notch at each quarter, like the sight on a telescope.
+    private void DrawPick(DrawingContext draw, Point at, double reach)
+    {
+        var r = reach + 6;
+        draw.DrawEllipse(null, Line(Palette.Gold, 0.3, 5), at, r, r);
+        draw.DrawEllipse(null, Line(Palette.Gold, 1, 1.8), at, r, r);
+        foreach (var way in new Vector[] { new(1, 0), new(-1, 0), new(0, 1), new(0, -1) }) draw.DrawLine(Line(Palette.Gold, 1, 1.8), at + way * (r - 3), at + way * (r + 6));
+    }
 
     private void DrawNames(DrawingContext draw, StarChart chart, Camera camera, double grow, Star? sun)
     {
@@ -590,7 +600,7 @@ public sealed class ChartView : FrameworkElement, ISkyMap
         var left = Math.Clamp(at.X - w / 2, 4, Math.Max(4, ActualWidth - w - 4));
         var y = at.Y + size + 14;
         if (y + h > ActualHeight - _covered.Bottom) y = at.Y - size - 14 - h;
-        draw.DrawRoundedRectangle(Palette.Solid(226, 0.4, 0.12, 0.95), Line(212, 0.4, 1), new Rect(left, y, w, h), 10, 10);
+        draw.DrawRoundedRectangle(Palette.Solid(222, 0.3, 0.15, 0.96), Line(212, 0.4, 1), new Rect(left, y, w, h), 10, 10);
         Lettering.Write(draw, name, left + 12, y + 8);
         Lettering.Write(draw, share, left + 12, y + 9 + name.Height);
         Lettering.Write(draw, hint, left + 12, y + 10 + name.Height + share.Height);
@@ -638,10 +648,10 @@ public sealed class ChartView : FrameworkElement, ISkyMap
         Color C(double saturation, double lightness, double a) => Palette.Hsl(hue, saturation, lightness, a * alpha);
     }
 
-    // Four hair-thin rays reaching 1 each way, like a bright star through a telescope.
+    // Eight hair-thin rays, the four between them shorter, like a bright star through a telescope.
     private static Geometry MakeRays()
     {
-        var rays = Geometry.Parse("M0,-1 L0.035,0 L0,1 L-0.035,0Z M-1,0 L0,-0.035 L1,0 L0,0.035Z");
+        var rays = Geometry.Parse("F1 M0,-1 L0.035,0 L0,1 L-0.035,0Z M-1,0 L0,-0.035 L1,0 L0,0.035Z M-0.42,-0.42 L0.022,-0.022 L0.42,0.42 L-0.022,0.022Z M0.42,-0.42 L0.022,0.022 L-0.42,0.42 L-0.022,-0.022Z");
         rays.Freeze();
         return rays;
     }

@@ -3,7 +3,8 @@ using System.Windows.Controls;
 
 namespace SpaceDaddy.App;
 
-public sealed record Question(string Title, string Detail, string Yes);
+/// <param name="IsForGood">It can't be undone, so the button is red.</param>
+public sealed record Question(string Title, string Detail, string Yes, bool IsForGood = false);
 
 /// <summary>Asks before doing something. Cancel comes first, so pressing Enter by accident is safe.</summary>
 public partial class AskCard : UserControl
@@ -14,6 +15,7 @@ public partial class AskCard : UserControl
         Title.Text = question.Title;
         Detail.Text = question.Detail;
         YesButton.Content = question.Yes;
+        if (question.IsForGood) YesButton.SetResourceReference(StyleProperty, "Danger");
     }
 
     public event Action<bool>? Answered;

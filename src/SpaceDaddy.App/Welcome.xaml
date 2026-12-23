@@ -3,8 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Width="520">
     <StackPanel>
-        <Image Source="Logo.png" Width="72" Height="72" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
-        <TextBlock Text="Welcome to Space Daddy" FontSize="28" FontWeight="SemiBold" Margin="0,12,0,0" />
+        <Image Source="Logo.png" Width="120" Height="120" HorizontalAlignment="Left" Margin="-12,-12,0,-8" RenderOptions.BitmapScalingMode="HighQuality" />
+        <TextBlock Text="Welcome to Space Daddy" Style="{DynamicResource Title}" FontSize="28" Margin="0,12,0,0" />
         <TextBlock x:Name="Plan" FontSize="17" TextWrapping="Wrap" Margin="0,12,0,0" />
         <TextBlock Text="It only looks. Nothing gets moved or changed." FontSize="17" TextWrapping="Wrap" Margin="0,10,0,0" />
 

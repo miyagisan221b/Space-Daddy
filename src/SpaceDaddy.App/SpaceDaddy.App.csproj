@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Logo.png" />
+    <Resource Include="Art\*.png" />
     <InternalsVisibleTo Include="SpaceDaddy.Tests" />
     <ProjectReference Include="..\SpaceDaddy.Core\SpaceDaddy.Core.csproj" />
   </ItemGroup>

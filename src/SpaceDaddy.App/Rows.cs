@@ -8,14 +8,17 @@ namespace SpaceDaddy.App;
 
 public sealed record DriveRow(string Root, string Name, string FreeText, double UsedPercent, string Verdict, Brush Colour)
 {
+    public Brush DriveColour => Palette.OfDrive(Root);
     public string Spoken => $"{Name} {FreeText}. {Verdict}. Show it.";
 }
 
 /// <summary>A drive you can pick for the chart of free space.</summary>
 public sealed record HistoryChoice(string Root, string Name, bool IsOn);
 
-/// <summary>One drive or folder being read in the background, with its own Stop.</summary>
-public sealed class ScanRow(string drive, string what, long expected) : INotifyPropertyChanged
+/// <summary>One thing going on in the background, such as reading a drive or deleting a folder, with its own Stop.</summary>
+/// <param name="drive">The drive being read. Empty for anything else.</param>
+/// <param name="expected">How much there is to do, or 0 if nobody knows.</param>
+public sealed class ScanRow(string drive, string what, long expected, bool canStop = true) : INotifyPropertyChanged
 {
     private readonly CancellationTokenSource _stop = new();
     private readonly string _what = what;
@@ -23,6 +26,8 @@ public sealed class ScanRow(string drive, string what, long expected) : INotifyP
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public string Drive { get; } = drive;
+    public bool IsReading => Drive.Length > 0;
+    public bool CanStop { get; } = canStop;
     public CancellationToken Stopped => _stop.Token;
     public string Text { get; private set; } = what;
     public double Percent { get; private set; }
@@ -31,11 +36,13 @@ public sealed class ScanRow(string drive, string what, long expected) : INotifyP
     public bool HasPercent => expected > 0;
     public string SpokenStop => $"Stop {char.ToLowerInvariant(_what[0])}{_what[1..]}";
 
-    public void Report(ScanProgress so)
+    public void Report(ScanProgress so) => ReportDone(so.Files);
+
+    public void ReportDone(long done)
     {
         // Measured against last time, so it can run over. Several readers report at once, so an older report can arrive late.
-        if (HasPercent) Percent = Math.Clamp(100.0 * so.Files / expected, Percent, 99);
-        Text = HasPercent ? $"{_what}  {Math.Floor(Percent)}%" : $"{_what}  {so.Files:N0} files so far";
+        if (HasPercent) Percent = Math.Clamp(100.0 * done / expected, Percent, 99);
+        Text = HasPercent ? $"{_what}  {Math.Floor(Percent)}%" : $"{_what}  {done:N0} files so far";
         PropertyChanged?.Invoke(this, new(null));
     }
 
@@ -140,10 +147,32 @@ public static class Palette
 {
     private static readonly Dictionary<(int, int, int, int), Brush> Solids = [];
 
-    public static Brush Fine { get; } = Solid(158, 0.65, 0.55, 1);
-    public static Brush Watch { get; } = Solid(42, 0.9, 0.6, 1);
+    // The style guide's colours, as hues.
+    public const double Cyan = 193;
+    public const double Violet = 266;
+    public const double Amber = 29;
+    public const double Teal = 165;
+    public const double Gold = 43;
+
+    // Every other drive takes one of these by its letter, so it always keeps the same one.
+    private static readonly double[] OtherDrives = [Gold, 222, 320, 95, 205, 285, 12];
+
+    public static Brush Fine { get; } = Solid(Teal, 0.78, 0.51, 1);
+    public static Brush Watch { get; } = Solid(Gold, 0.87, 0.64, 1);
     public static Brush Act { get; } = Solid(350, 0.9, 0.66, 1);
-    public static Brush Rest { get; } = Solid(230, 0.12, 0.5, 1);
+    public static Brush Rest { get; } = Solid(220, 0.12, 0.5, 1);
+    public static Brush Quiet { get; } = Solid(219, 0.25, 0.71, 1);
+
+    public static double HueOf(string drive) => char.ToUpperInvariant(drive.FirstOrDefault('C')) switch
+    {
+        'C' => Cyan,
+        'D' => Violet,
+        'E' => Amber,
+        'V' => Teal,
+        var letter => OtherDrives[letter % OtherDrives.Length],
+    };
+
+    public static Brush OfDrive(string drive) => Solid(HueOf(drive), 0.95, 0.65, 1);
 
     public static Brush For(Mood mood) => mood switch { Mood.Act => Act, Mood.Watch => Watch, _ => Fine };
 

@@ -32,7 +32,7 @@ internal static class MadeUpDrive
 
     public static DriveChip[] Chips { get; } =
     [
-        new(@"C:\", "C", "118 GB free", 87, Palette.Fine, true), new(@"D:\", "D", "1.2 TB free", 38, Palette.Fine, false), new(@"E:\", "E", "41 GB free", 92, Palette.Watch, false),
+        new(@"C:\", "C", "118 GB free", 87, Palette.OfDrive("C"), Palette.Quiet, true), new(@"D:\", "D", "1.2 TB free", 38, Palette.OfDrive("D"), Palette.Quiet, false), new(@"E:\", "E", "41 GB free", 92, Palette.OfDrive("E"), Palette.Watch, false),
     ];
 
     private static Snapshot MakeCheck()

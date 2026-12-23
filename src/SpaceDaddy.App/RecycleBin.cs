@@ -2,34 +2,22 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using SpaceDaddy.Core;
 
 namespace SpaceDaddy.App;
 
 /// <summary>Something in the Recycle Bin. Windows keeps the thing itself in one place, and a note of where it came from beside it.</summary>
 public sealed record Binned(string Path, string Content, string Note);
 
+/// <param name="Moved">What can be put back.</param>
+/// <param name="WontFit">Left alone, because the bin can't take it.</param>
+public sealed record BinResult(IReadOnlyList<Binned> Moved, IReadOnlyList<string> WontFit);
+
 public static class RecycleBin
 {
-    private const uint Delete = 3;
-    // Undoable, no per-file questions, but do warn if Windows would delete for good because an item is too big for the bin.
-    private const ushort Flags = 0x0040 | 0x0010 | 0x4000;
-    private const ushort NoWindows = 0x0004 | 0x0400;
-
+    private const uint EmptyQuietly = 0x1 | 0x2 | 0x4;
     private const int NoteHeader = 24;
     private static readonly TimeSpan ClockSlack = TimeSpan.FromSeconds(2);
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct FileOperation
-    {
-        public nint Window;
-        public uint Action;
-        [MarshalAs(UnmanagedType.LPWStr)] public string From;
-        [MarshalAs(UnmanagedType.LPWStr)] public string? To;
-        public ushort Flags;
-        [MarshalAs(UnmanagedType.Bool)] public bool Aborted;
-        public nint NameMappings;
-        [MarshalAs(UnmanagedType.LPWStr)] public string? ProgressTitle;
-    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct BinInfo
@@ -39,13 +27,41 @@ public static class RecycleBin
         public long Items;
     }
 
-    /// <summary>Returns what can be put back. Without a window it stays silent.</summary>
-    public static IReadOnlyList<Binned> Send(nint window, IReadOnlyList<string> paths)
+    /// <summary>Moves these to the bin in the background, without showing any of Windows' own windows.</summary>
+    public static Task<BinResult> SendAsync(IReadOnlyList<string> paths, CancellationToken cancel = default) => SendAsync(paths, BinLimit.Of, cancel);
+
+    internal static Task<BinResult> SendAsync(IReadOnlyList<string> paths, Func<string, long> limitOf, CancellationToken cancel = default) => InBackgroundAsync(() =>
     {
         var started = DateTime.UtcNow - ClockSlack;
-        var operation = new FileOperation { Window = window, Action = Delete, From = string.Join('\0', paths) + "\0\0", Flags = window == 0 ? (ushort)(Flags | NoWindows) : Flags };
-        _ = SHFileOperation(ref operation);
+        // One at a time, so one that won't fit doesn't stop the rest.
+        var wontFit = paths.Where(p => !cancel.IsCancellationRequested && (IsTooBig(p) || !FileOperation.Recycle(p, cancel))).ToList();
+        return new BinResult(AddedSince(paths, started), wontFit);
 
+        bool IsTooBig(string path) => limitOf(path) is var limit && (limit <= 0 || Weight.IsOver(path, limit, cancel));
+    });
+
+    // Windows' file tools only work on this kind of thread.
+    private static Task<T> InBackgroundAsync<T>(Func<T> work)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                done.SetResult(work());
+            }
+            catch (Exception e)
+            {
+                done.SetException(e);
+            }
+        }) { IsBackground = true, Name = "Recycle Bin" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return done.Task;
+    }
+
+    private static IReadOnlyList<Binned> AddedSince(IReadOnlyList<string> paths, DateTime started)
+    {
         var gone = new HashSet<string>(paths.Where(p => !Exists(p)), StringComparer.OrdinalIgnoreCase);
         return [.. gone.Select(p => Path.GetPathRoot(p)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(root => AddedSince(root, started)).Where(b => gone.Contains(b.Path))];
     }
@@ -111,11 +127,8 @@ public static class RecycleBin
         return SHQueryRecycleBin(null, ref info) == 0 ? info.Bytes : 0;
     }
 
-    /// <summary>Windows asks its own "are you sure" first.</summary>
-    public static void Empty(nint window) => _ = SHEmptyRecycleBin(window, null, 0);
-
-    [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode)]
-    private static extern int SHFileOperation(ref FileOperation operation);
+    /// <summary>Empties the bin on every drive. Ask first, because Windows won't.</summary>
+    public static Task EmptyAsync() => InBackgroundAsync(() => SHEmptyRecycleBin(0, null, EmptyQuietly));
 
     [DllImport("shell32.dll", EntryPoint = "SHQueryRecycleBinW", CharSet = CharSet.Unicode)]
     private static extern int SHQueryRecycleBin(string? root, ref BinInfo info);
