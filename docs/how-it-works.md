@@ -42,7 +42,12 @@ Each check saves how many files it read, and the next one shows its progress aga
 - **`ChartLayout.Spread`** places the constellations so that none overlap, and says so when they can't fit.
 - **`ChartLayout.Join`** draws the lines that link the stars. They reach every star and never cross.
 - The same folder always gets the same shape, so you come to know it by sight.
-- **`Nebula`** paints the clouds once and keeps them as pictures. Drawing a frame is then cheap.
+- **`Nebula`** paints the clouds once and keeps them as pictures. Drawing a frame is then cheap. There are three shapes, and none may be much thicker than the others, or some folders shout.
+
+## The galaxy
+
+- Every folder is a circle of radius 1 in its own coordinates (`StarSystem`), so you can zoom from a whole drive to one file without losing precision.
+- The folder you're in has a circle around it, which keeps its neighbours apart from what's in it. A drive has no neighbours, so it has no circle, and what's in it is centred instead.
 
 ## All your drives
 
@@ -52,7 +57,7 @@ The app calls this view Universe.
 - Drives differ in size far more than would fit on a screen, so `CosmosView` evens them out. Bigger is still always bigger, but don't compare the areas.
 - A galaxy is lit from the middle out, and it goes by area: half full lights half of it. The list beside it has the exact numbers.
 - A whole drive can't be moved or deleted from here.
-- Inside a drive, the edges of the sky and the chart's outer ring take the drive's colour (`StarField.TintAsync`). The middle stays plain, so it never mixes with the folders. Folders never do, because their colours tell them apart and match the list. No drive is gold, which marks what you've picked.
+- Inside a drive, the edges of the sky and the chart's outer ring take the drive's colour (`StarField.TintAsync`). The middle stays plain, so it never mixes with the folders. Folders never take the drive's colour, because their own colours tell them apart and match the list. No drive is gold, which marks what you've picked.
 
 ## Choices worth keeping
 
@@ -67,7 +72,7 @@ The app calls this view Universe.
 
 - **Names ending in a dot or space.** Windows quietly trims them, so a folder called `x.` opens its parent and a scan never ends. The `\\?\` prefix in `Scanner` stops that.
 - **Deleting never holds up the window.** `RecycleBin` and `Eraser` work in the background, and each shows as a row with a Stop button. Emptying the bin has no Stop, because Windows doesn't offer one.
-- **`BinLimit` measures before anything goes to the bin.** Windows deletes a thing for good if it's bigger than the bin's limit. When asked to work quietly it doesn't say so, and nothing in its reply gives it away. So the app reads the limit and never hands over anything bigger.
+- **`BinLimit` measures before anything goes to the bin.** Windows deletes a thing for good if it's bigger than the bin's limit. When asked to work quietly it doesn't say so, and nothing in its reply warns you before it happens. So the app reads the limit and never hands over anything bigger.
 - **Undo reads the Recycle Bin's own files.** Windows keeps each deleted thing as `$R...` with a note, `$I...`, saying where it came from. The format isn't documented but hasn't changed since Windows 10. If a note can't be read, the app just doesn't offer Undo.
 - **OneDrive folders look like links.** They're reparse points that hold real files. `Links.PointsElsewhere` tells them apart from junctions and symlinks.
 - **Don't create `SpaceDaddy.App.App` in a tool or a test.** WPF runs its start-up code by itself, which opens the real window. Use a plain `Application`, as `SpaceDaddy.Preview` does.
