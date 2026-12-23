@@ -1,3 +1,5 @@
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using SpaceDaddy.App;
 using SpaceDaddy.Core;
@@ -38,6 +40,33 @@ public class SkyTests
         Finish(Task.WhenAll(sky.TintAsync(Palette.Violet), sky.TintAsync(null)));
         Assert.Equal((null, 0), (sky.Hue, sky.Tints));
     });
+
+    // It used to wash over the whole map and mix with the folders' own colours.
+    [Fact]
+    public void A_drives_colour_keeps_to_the_edges() => Sta.Run(() =>
+    {
+        var (alpha, width, height) = AlphaOf(Nebula.SkyIn(Palette.Amber));
+        for (var y = height / 4; y < 3 * height / 4; y++)
+            for (var x = width / 4; x < 3 * width / 4; x++) Assert.Equal(0, alpha[y * width + x]);
+        Assert.True(alpha[^1] > 100);
+    });
+
+    // One of the shapes used to be far thicker than the others, so some folders shouted.
+    [Fact]
+    public void No_folders_cloud_is_much_thicker_than_the_rest() => Sta.Run(() =>
+    {
+        int[] thickest = [.. Enumerable.Range(0, 3).Select(kind => (int)AlphaOf(Nebula.Wisp(Palette.Amber, kind)).Alpha.Max())];
+        Assert.InRange(thickest.Max(), 1, 110);
+        Assert.True(thickest.Max() < 1.5 * thickest.Min(), string.Join(", ", thickest));
+    });
+
+    private static (byte[] Alpha, int Width, int Height) AlphaOf(ImageSource picture)
+    {
+        var bitmap = (BitmapSource)picture;
+        var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+        bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+        return ([.. pixels.Where((_, i) => i % 4 == 3)], bitmap.PixelWidth, bitmap.PixelHeight);
+    }
 
     private static void Finish(Task task)
     {

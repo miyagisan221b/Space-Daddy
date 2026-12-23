@@ -4,7 +4,7 @@ using System.Windows.Media.Animation;
 
 namespace SpaceDaddy.App;
 
-/// <summary>The night sky behind the whole window. It only moves when you do, and takes on the colour of the drive you're in.</summary>
+/// <summary>The night sky behind the whole window. It only moves when you do, and its edges take on the colour of the drive you're in.</summary>
 public sealed class StarField : FrameworkElement
 {
     private const double Overscan = 0.15;
@@ -49,19 +49,17 @@ public sealed class StarField : FrameworkElement
             _tints.Add(new(sky) { Opacity = 0 });
             InvalidateVisual();
         }
-        // A new sky fades in over the last one. Going back to plain, whatever is there fades out.
-        ImageBrush[] changing = sky is null ? [.. _tints] : [_tints[^1]];
+        // The new colour fades in while whatever was there fades out.
         ImageBrush[] finished = [.. sky is null ? _tints : _tints.SkipLast(1)];
-        var goal = sky is null ? 0 : 1;
+        var (fadeIn, fadeOut) = (new DoubleAnimation(1, FadeTime), new DoubleAnimation(0, FadeTime));
         if (!IsVisible || !SystemParameters.ClientAreaAnimation)
         {
-            foreach (var brush in changing) brush.Opacity = goal;
+            if (sky is not null) _tints[^1].Opacity = 1;
             Finish();
             return;
         }
-        var fade = new DoubleAnimation(goal, FadeTime);
-        fade.Completed += (_, _) => Finish();
-        foreach (var brush in changing) brush.BeginAnimation(Brush.OpacityProperty, fade);
+        (sky is null ? fadeOut : fadeIn).Completed += (_, _) => Finish();
+        foreach (var brush in _tints) brush.BeginAnimation(Brush.OpacityProperty, finished.Contains(brush) ? fadeOut : fadeIn);
 
         void Finish()
         {

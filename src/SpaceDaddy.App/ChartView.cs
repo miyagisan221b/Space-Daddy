@@ -365,13 +365,15 @@ public sealed class ChartView : FrameworkElement, ISkyMap
         var drawing = new DrawingGroup();
         using (var draw = drawing.Open())
         {
-            var (thin, strong) = (Line(_hue, 0.15, 1), Line(_hue, 0.25, 1.4));
-            var dashed = new Pen(Palette.Solid(_hue, 0.6, 0.66, 0.2), 1) { DashStyle = new([5, 5], 0) };
-            foreach (var share in new[] { 0.2, 0.4, 0.6, 0.98 }) draw.DrawEllipse(null, thin, new(), share * edge, share * edge);
+            // Only the rim takes the drive's colour.
+            var (thin, rim, strong) = (Line(212, 0.17, 1), Line(_hue, 0.2, 1), Line(_hue, 0.3, 1.4));
+            var dashed = new Pen(Palette.Solid(212, 0.6, 0.66, 0.25), 1) { DashStyle = new([5, 5], 0) };
+            foreach (var share in new[] { 0.2, 0.4, 0.6 }) draw.DrawEllipse(null, thin, new(), share * edge, share * edge);
+            draw.DrawEllipse(null, rim, new(), 0.98 * edge, 0.98 * edge);
             draw.DrawEllipse(null, dashed, new(), 0.79 * edge, 0.79 * edge);
             draw.DrawEllipse(null, strong, new(), edge, edge);
             for (var i = 0; i < 24; i++) draw.DrawLine(thin, Around(i * 15, 0.2 * edge), Around(i * 15, 0.98 * edge));
-            for (var i = 0; i < 180; i++) draw.DrawLine(thin, Around(i * 2, edge), Around(i * 2, edge * (i % 5 == 0 ? 1.022 : 1.01)));
+            for (var i = 0; i < 180; i++) draw.DrawLine(rim, Around(i * 2, edge), Around(i * 2, edge * (i % 5 == 0 ? 1.022 : 1.01)));
             for (var i = 0; i < 12; i++)
             {
                 var text = _lettering.Of($"{i * 30}°", 11, false, 0.5);

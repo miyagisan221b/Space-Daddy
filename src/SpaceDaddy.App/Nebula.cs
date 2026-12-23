@@ -10,6 +10,7 @@ public static class Nebula
 {
     private const int WispSize = 192;
     private const int WispKinds = 3;
+    private const double ThickestWisp = 0.42;
     private const int SpiralSize = 448;
     private const double Winding = 2.6;
     private const int SkyWidth = 512;
@@ -21,13 +22,13 @@ public static class Nebula
     private static readonly ConcurrentDictionary<int, ImageSource> Tinted = [];
 
     // Painted on first use. Doing it while this class is still being set up would leave the helper threads waiting for that to finish, forever.
-    private static readonly Lazy<ImageSource> LazySky = new(() => MakeSky(null));
+    private static readonly Lazy<ImageSource> LazySky = new(MakeSky);
 
     /// <summary>The far background, meant to be stretched over the whole window.</summary>
     public static ImageSource Sky => LazySky.Value;
 
-    /// <summary>The same sky in a drive's colour, with a glow around the edges. Can be painted on any thread.</summary>
-    public static ImageSource SkyIn(double hue) => Tinted.GetOrAdd((int)hue, h => MakeSky(h));
+    /// <summary>A glow in a drive's colour to lay over the sky. It keeps to the edges, so it never mixes with the folders. Can be painted on any thread.</summary>
+    public static ImageSource SkyIn(double hue) => Tinted.GetOrAdd((int)hue, h => MakeGlow(h));
 
     /// <summary>A cloud in one colour, fading out before its edges.</summary>
     public static ImageSource Wisp(double hue, int kind)
@@ -85,16 +86,36 @@ public static class Nebula
                 shape[y * WispSize + x] = 0.62 * edge * edge * (0.22 + 1.5 * Math.Pow(Math.Max(0, Layers(u * 2.6 + 2.2 * bend + 17 * kind, v * 2.6 + 2.2 * bend) - 0.34), 1.25) * 1.9);
             }
         });
-        return shape;
+        // Some shapes come out far thicker than others, and would shout over the rest.
+        var thin = Math.Min(1, ThickestWisp / shape.Max());
+        return [.. shape.Select(s => s * thin)];
     }
 
-    private static ImageSource MakeSky(double? hue)
+    private static ImageSource MakeGlow(double hue)
     {
         // Dark cyan reads as green, so it leans towards blue.
-        var tone = hue is Palette.Cyan ? hue.Value + 14 : hue ?? 0;
-        var (night, cloud) = (Palette.Hsl(tone, 0.36, 0.056), Palette.Hsl(tone, 0.75, 0.18));
+        var colour = Palette.Hsl(hue is Palette.Cyan ? hue + 14 : hue, 0.75, 0.2);
+        var grain = MakeGrain();
+        return Picture(SkyWidth, SkyHeight, (x, y) =>
+        {
+            var (across, down) = (2.0 * x / SkyWidth - 1, 2.0 * y / SkyHeight - 1);
+            var edge = Math.Clamp((Math.Pow(Math.Pow(across, 4) + Math.Pow(down, 4), 0.25) - 0.66) / 0.5, 0, 1);
+            edge = edge * edge * (3 - 2 * edge);
+            var cloud = 0.45 + 0.8 * Layers(3.2 * x / SkyWidth + 5, 2.0 * y / SkyHeight + 5);
+            return (colour.R, colour.G, colour.B, edge * (0.85 * cloud + 0.04 * grain[y * SkyWidth + x]));
+        });
+    }
+
+    // A little grain hides the steps between such dark colours.
+    private static double[] MakeGrain()
+    {
         var random = new Random(3);
-        double[] grain = [.. Enumerable.Range(0, SkyWidth * SkyHeight).Select(_ => random.NextDouble() - 0.5)];
+        return [.. Enumerable.Range(0, SkyWidth * SkyHeight).Select(_ => random.NextDouble() - 0.5)];
+    }
+
+    private static ImageSource MakeSky()
+    {
+        var grain = MakeGrain();
         return Picture(SkyWidth, SkyHeight, (x, y) =>
         {
             var (u, v) = (3.2 * x / SkyWidth, 2.0 * y / SkyHeight);
@@ -102,14 +123,7 @@ public static class Nebula
             var gas = Math.Pow(Math.Clamp((Layers(u * 1.3 + 1.8 * bend, v * 1.3 + 1.8 * bend) - 0.42) * 2.6, 0, 1), 1.4);
             var warm = Math.Clamp((Layers(u * 0.8 + 30, v * 0.8 + 30) - 0.38) * 3.2, 0, 1);
             var shade = Math.Clamp(gas * 0.55, 0, 1);
-            // A little grain hides the steps between such dark colours.
             var speck = grain[y * SkyWidth + x];
-            if (hue is not null)
-            {
-                var (across, down) = (2.0 * x / SkyWidth - 1, 2.0 * y / SkyHeight - 1);
-                shade = Math.Clamp(shade * 0.95 + 0.25 * Math.Pow(Math.Min(1, (across * across + down * down) / 1.7), 2), 0, 1);
-                return (Level(night.R, cloud.R), Level(night.G, cloud.G), Level(night.B, cloud.B), 1);
-            }
             return (Level(11, 22 + 58 * warm), Level(14, 58 - 22 * warm), Level(24, 104), 1);
 
             byte Level(double dark, double bright) => (byte)Math.Clamp(dark + (bright - dark) * shade + speck * 2.4, 0, 255);

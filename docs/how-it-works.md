@@ -50,7 +50,7 @@ Each check saves how many files it read, and the next one shows its progress aga
 - Drives differ in size far more than would fit on a screen, so `CosmosView` evens them out. Bigger is still always bigger, but don't compare the areas.
 - A galaxy is lit from the middle out, and it goes by area: half full lights half of it. The list beside it has the exact numbers.
 - A whole drive can't be moved or deleted from here.
-- Inside a drive, the sky and the chart's rings take the drive's colour (`StarField.TintAsync`). Folders never do, because their colours tell them apart and match the list. No drive is gold, which marks what you've picked.
+- Inside a drive, the edges of the sky and the chart's outer ring take the drive's colour (`StarField.TintAsync`). The middle stays plain, so it never mixes with the folders. Folders never do, because their colours tell them apart and match the list. No drive is gold, which marks what you've picked.
 
 ## Choices worth keeping
 
