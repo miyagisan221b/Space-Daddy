@@ -2,3 +2,6 @@ bin/
 obj/
 dist/
 *.user
+
+# Claude Code launcher (machine-specific paths, do not commit)
+*-start-claude*
