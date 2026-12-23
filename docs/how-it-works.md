@@ -80,6 +80,14 @@ The app calls this view Universe.
 
 - **Notifications open a link.** An app without an installer can't easily hear its notification being clicked, so the notification opens `spacedaddy:overview`. Any program or website can open such a link, so all it may ever do is bring up the window.
 
+## The installer
+
+`build-installer.ps1` packs the app with its own copy of .NET, and `installer/SpaceDaddy.iss` turns that into one setup file.
+
+- **It uses the same folder as `install.ps1`**, so either can update the other. `install.ps1` clears the folder first, because .NET files left from the installer stop its smaller build from starting.
+- **Never change `AppId`.** Windows would treat the next version as a second app.
+- **The uninstaller removes what the app makes for itself**: the nightly check and the notification's registry keys. If you rename any of those in `NightWatch`, rename them in the `.iss` too.
+
 ## Testing
 
 ```powershell

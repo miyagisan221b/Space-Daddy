@@ -2,12 +2,19 @@
 $ErrorActionPreference = 'Stop'
 $target = Join-Path $env:LOCALAPPDATA 'Programs\Space Daddy'
 $exe = Join-Path $target 'SpaceDaddy.exe'
+$files = Join-Path $PSScriptRoot 'dist\install'
 
 if (Get-Process SpaceDaddy -ErrorAction SilentlyContinue | Where-Object Path -eq $exe) { throw 'Close Space Daddy first, then run this again.' }
 
+if (Test-Path $files) { Remove-Item $files -Recurse }
 # ReadyToRun prepares the code now, so Windows doesn't have to do it at every launch.
-dotnet publish (Join-Path $PSScriptRoot 'src\SpaceDaddy.App') -c Release -r win-x64 --self-contained false -p:PublishReadyToRun=true -o $target --nologo -v q
-if ($LASTEXITCODE) { throw 'The build failed. Nothing else was changed.' }
+dotnet publish (Join-Path $PSScriptRoot 'src\SpaceDaddy.App') -c Release -r win-x64 --self-contained false -p:PublishReadyToRun=true -o $files --nologo -v q
+if ($LASTEXITCODE) { throw 'The build failed. Nothing was changed.' }
+
+# A copy from SpaceDaddy-Setup.exe brings its own .NET, and any of that left behind stops this build from starting. Its uninstaller (unins*) stays.
+New-Item -ItemType Directory -Force $target | Out-Null
+Get-ChildItem $target -Exclude 'unins*' | Remove-Item -Recurse -Force
+Copy-Item "$files\*" $target -Recurse
 
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Space Daddy.lnk'))
 $shortcut.TargetPath = $exe

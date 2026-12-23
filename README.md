@@ -13,9 +13,9 @@ See what is filling your disks, what grew overnight, and what is safe to clear. 
 
 ## Install
 
-You need Windows 10 (version 2004 or later) or Windows 11, and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). There is no ready-made download yet.
+You need 64-bit Windows 10 (version 2004 or later) or Windows 11.
 
-In PowerShell, from this folder:
+There is no ready-made download yet, so for now you build it yourself. You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). In PowerShell, from this folder:
 
 ```powershell
 .\install.ps1
@@ -131,7 +131,9 @@ The app shows a message and keeps running where it can. The details go in `%LOCA
 
 ## Uninstall
 
-Turn off the nightly check in Settings and close the app. Then, in PowerShell:
+If you used `SpaceDaddy-Setup.exe`, uninstall it from **Installed apps** in Windows Settings. That also removes the nightly check, and asks whether to delete your settings and scan history.
+
+If you used `install.ps1`, turn off the nightly check in Settings and close the app. Then, in PowerShell:
 
 ```powershell
 Remove-Item "$env:LOCALAPPDATA\Programs\Space Daddy" -Recurse
@@ -150,6 +152,8 @@ Remove-Item "HKCU:\Software\Classes\spacedaddy" -Recurse -ErrorAction SilentlyCo
 ```powershell
 dotnet test tests/SpaceDaddy.Tests
 ```
+
+To make an installer that people can use without .NET, get [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `.\build-installer.ps1`. It runs the tests, then puts `SpaceDaddy-Setup-<version>.exe` in `dist\installer`.
 
 [How it works](docs/how-it-works.md) covers how the code is laid out, why it's built this way, and the traps to avoid.
 
