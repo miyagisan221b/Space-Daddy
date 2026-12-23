@@ -42,6 +42,18 @@ public class GalaxyTests
     }
 
     [Fact]
+    public void What_is_in_a_drive_sits_in_the_middle()
+    {
+        var bodies = StarSystem.Of(Drive()).Bodies;
+
+        Assert.True(bodies.Length > 1);
+        Assert.Equal(0, bodies.Min(b => b.X - b.R) + bodies.Max(b => b.X + b.R), 6);
+        // A little low, so the top one's name fits above it.
+        Assert.InRange(bodies.Min(b => b.Y - b.R), -0.88, 0);
+        Assert.InRange(bodies.Max(b => b.Y + b.R), 0, 0.98);
+    }
+
+    [Fact]
     public void Click_picks_and_double_click_opens() => Sta.Run(() =>
     {
         var galaxy = GalaxyOf(Drive(), new Size(900, 700));
