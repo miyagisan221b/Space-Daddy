@@ -152,11 +152,11 @@ dotnet test tests/SpaceDaddy.Tests
 
 ## Credits
 
-Made by [D20 Digital](https://www.d20digital.com.au/).
+Made by [D20 Studios](https://d20studios.com.au/). If it helped, you can [buy me a coffee](https://ko-fi.com/d20studios).
 
 - Coded by Opus 5.6
 - Art by Nanobanana 3
-- QA by Danny Summers at D20 Digital
+- QA by Danny Summers at D20 Studios
 
 ## Licence
 
