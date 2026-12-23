@@ -3,6 +3,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Keeps the folder this was built in out of the app. -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
 </Project>
