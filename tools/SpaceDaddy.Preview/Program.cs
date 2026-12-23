@@ -61,6 +61,8 @@ async Task DrawAsync()
     map.Use(MadeUpDrive.Check);
     Lay();
     await map.GoToAsync(@"C:\");
+    // The sky is painted in the background.
+    await Task.Delay(500);
     Save("star-chart");
     ((RadioButton)map.FindName("GalaxyChoice")).IsChecked = true;
     Save("galaxy");

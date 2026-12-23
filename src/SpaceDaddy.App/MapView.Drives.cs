@@ -48,6 +48,7 @@ public partial class MapView
         // Anything still loading shouldn't pull you back in.
         _turn++;
         _isOut = true;
+        HueChanged?.Invoke();
         _isListingDrives = false;
         _picked = null;
         if (Search.Text.Length > 0) Search.Clear();

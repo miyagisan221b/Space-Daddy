@@ -154,8 +154,8 @@ public static class Palette
     public const double Teal = 165;
     public const double Gold = 43;
 
-    // Every other drive takes one of these by its letter, so it always keeps the same one.
-    private static readonly double[] OtherDrives = [Gold, 222, 320, 95, 205, 285, 12];
+    // Every other drive takes one of these by its letter, so it always keeps the same one. None are gold, which marks what's picked.
+    private static readonly double[] OtherDrives = [320, 222, 130, 95, 205, 285, 12];
 
     public static Brush Fine { get; } = Solid(Teal, 0.78, 0.51, 1);
     public static Brush Watch { get; } = Solid(Gold, 0.87, 0.64, 1);

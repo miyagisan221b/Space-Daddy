@@ -458,7 +458,7 @@ public sealed class GalaxyView : FrameworkElement, ISkyMap
         foreach (var (folder, place, inner) in around)
         {
             // The folders around you only tint the sky. At full strength they pile up and drown the names.
-            if (folder.Above is not null) DrawShell(draw, Hues.Of(folder), place, folder == _frame ? 1 : 0.3);
+            DrawShell(draw, Hues.Of(folder), place, folder.Above is null ? 0.4 : folder == _frame ? 1 : 0.3);
             DrawInside(draw, folder, place, 1, inner);
         }
 

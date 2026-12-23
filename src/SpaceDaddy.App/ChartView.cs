@@ -48,6 +48,7 @@ public sealed class ChartView : FrameworkElement, ISkyMap
     private Spot? _hover;
     private string? _picked;
     private Drawing? _grid;
+    private double _hue;
 
     public ChartView()
     {
@@ -96,6 +97,10 @@ public sealed class ChartView : FrameworkElement, ISkyMap
     {
         folder = folder.Outer;
         if (_chart?.Folder == folder) return;
+
+        var top = folder;
+        while (top.Parent is { } parent) top = parent;
+        if (_hue != Palette.HueOf(top.Name)) (_hue, _grid) = (Palette.HueOf(top.Name), null);
 
         var (old, from) = (_chart, _trip is null ? _camera : Camera.Home);
         _chart = ChartOf(folder);
@@ -360,8 +365,8 @@ public sealed class ChartView : FrameworkElement, ISkyMap
         var drawing = new DrawingGroup();
         using (var draw = drawing.Open())
         {
-            var (thin, strong) = (Line(212, 0.17, 1), Line(212, 0.3, 1.4));
-            var dashed = new Pen(Palette.Solid(212, 0.6, 0.66, 0.25), 1) { DashStyle = new([5, 5], 0) };
+            var (thin, strong) = (Line(_hue, 0.17, 1), Line(_hue, 0.3, 1.4));
+            var dashed = new Pen(Palette.Solid(_hue, 0.6, 0.66, 0.25), 1) { DashStyle = new([5, 5], 0) };
             foreach (var share in new[] { 0.2, 0.4, 0.6, 0.98 }) draw.DrawEllipse(null, thin, new(), share * edge, share * edge);
             draw.DrawEllipse(null, dashed, new(), 0.79 * edge, 0.79 * edge);
             draw.DrawEllipse(null, strong, new(), edge, edge);

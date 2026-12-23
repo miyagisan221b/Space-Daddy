@@ -1,17 +1,20 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace SpaceDaddy.App;
 
-/// <summary>The night sky behind the whole window. It only moves when you do.</summary>
+/// <summary>The night sky behind the whole window. It only moves when you do, and takes on the colour of the drive you're in.</summary>
 public sealed class StarField : FrameworkElement
 {
     private const double Overscan = 0.15;
+    private static readonly TimeSpan FadeTime = TimeSpan.FromSeconds(0.8);
     private static readonly double[] Depths = [0.35, 1];
 
     private readonly DrawingVisual[] _layers;
     private readonly ScaleTransform[] _zooms;
     private readonly TranslateTransform[] _shifts;
+    private readonly List<ImageBrush> _tints = [];
 
     public StarField()
     {
@@ -26,6 +29,46 @@ public sealed class StarField : FrameworkElement
     protected override int VisualChildrenCount => _layers.Length;
 
     protected override Visual GetVisualChild(int index) => _layers[index];
+
+    /// <summary>The colour of the sky right now, or null for the plain one.</summary>
+    public double? Hue { get; private set; }
+
+    /// <summary>How many tinted skies are showing. More than one only while they're changing over.</summary>
+    internal int Tints => _tints.Count;
+
+    public async Task TintAsync(double? hue)
+    {
+        if (hue == Hue) return;
+        Hue = hue;
+        var sky = hue is { } h ? await Task.Run(() => Nebula.SkyIn(h)) : null;
+        // You may have moved on while it was being painted.
+        if (hue != Hue) return;
+
+        if (sky is not null)
+        {
+            _tints.Add(new(sky) { Opacity = 0 });
+            InvalidateVisual();
+        }
+        // A new sky fades in over the last one. Going back to plain, whatever is there fades out.
+        ImageBrush[] changing = sky is null ? [.. _tints] : [_tints[^1]];
+        ImageBrush[] finished = [.. sky is null ? _tints : _tints.SkipLast(1)];
+        var goal = sky is null ? 0 : 1;
+        if (!IsVisible || !SystemParameters.ClientAreaAnimation)
+        {
+            foreach (var brush in changing) brush.Opacity = goal;
+            Finish();
+            return;
+        }
+        var fade = new DoubleAnimation(goal, FadeTime);
+        fade.Completed += (_, _) => Finish();
+        foreach (var brush in changing) brush.BeginAnimation(Brush.OpacityProperty, fade);
+
+        void Finish()
+        {
+            _tints.RemoveAll(finished.Contains);
+            InvalidateVisual();
+        }
+    }
 
     /// <param name="x">Where the pointer is across the window, from -1 to 1.</param>
     /// <param name="y">Where the pointer is down the window, from -1 to 1.</param>
@@ -66,5 +109,6 @@ public sealed class StarField : FrameworkElement
     protected override void OnRender(DrawingContext draw)
     {
         draw.DrawImage(Nebula.Sky, new Rect(RenderSize));
+        foreach (var tint in _tints) draw.DrawRectangle(tint, null, new Rect(RenderSize));
     }
 }

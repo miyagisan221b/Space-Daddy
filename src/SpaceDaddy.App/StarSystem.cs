@@ -37,16 +37,15 @@ public sealed record StarSystem(Body[] Bodies, Point[] Dust)
 /// <summary>Each folder keeps one colour for as long as it's loaded. Things inside it are close relatives of that colour.</summary>
 public static class Hues
 {
-    private const double Drive = 212;
     private static readonly double[] TopLevel = [Palette.Cyan, Palette.Violet, Palette.Amber, Palette.Teal, 222, 320, Palette.Gold, 285, 205, 12];
     private static readonly ConditionalWeakTable<FolderNode, object> Known = [];
 
     public static double Of(FolderNode folder)
     {
         folder = folder.Outer;
-        if (folder.Above is not { } above) return Drive;
+        if (folder.Above is not { } above) return Palette.HueOf(folder.Name);
         if (!Known.TryGetValue(folder, out _)) Spot.Inside(above.Contents);
-        return Known.TryGetValue(folder, out var hue) ? (double)hue : Drive;
+        return Known.TryGetValue(folder, out var hue) ? (double)hue : Palette.HueOf(folder.Path);
     }
 
     public static double ForChild(FolderNode parent, int index, FolderNode? child)

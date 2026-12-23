@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -17,12 +18,16 @@ public static class Nebula
     private static readonly double[]?[] Shapes = new double[WispKinds][];
     private static readonly Dictionary<(int, int), ImageSource> Wisps = [];
     private static readonly Dictionary<(int, int), ImageSource> Spirals = [];
+    private static readonly ConcurrentDictionary<int, ImageSource> Tinted = [];
 
     // Painted on first use. Doing it while this class is still being set up would leave the helper threads waiting for that to finish, forever.
-    private static readonly Lazy<ImageSource> LazySky = new(MakeSky);
+    private static readonly Lazy<ImageSource> LazySky = new(() => MakeSky(null));
 
     /// <summary>The far background, meant to be stretched over the whole window.</summary>
     public static ImageSource Sky => LazySky.Value;
+
+    /// <summary>The same sky in a drive's colour, with a glow around the edges. Can be painted on any thread.</summary>
+    public static ImageSource SkyIn(double hue) => Tinted.GetOrAdd((int)hue, h => MakeSky(h));
 
     /// <summary>A cloud in one colour, fading out before its edges.</summary>
     public static ImageSource Wisp(double hue, int kind)
@@ -83,8 +88,11 @@ public static class Nebula
         return shape;
     }
 
-    private static ImageSource MakeSky()
+    private static ImageSource MakeSky(double? hue)
     {
+        // Dark cyan reads as green, so it leans towards blue.
+        var tone = hue is Palette.Cyan ? hue.Value + 14 : hue ?? 0;
+        var (night, cloud) = (Palette.Hsl(tone, 0.42, 0.058), Palette.Hsl(tone, 0.82, 0.22));
         var random = new Random(3);
         double[] grain = [.. Enumerable.Range(0, SkyWidth * SkyHeight).Select(_ => random.NextDouble() - 0.5)];
         return Picture(SkyWidth, SkyHeight, (x, y) =>
@@ -96,6 +104,12 @@ public static class Nebula
             var shade = Math.Clamp(gas * 0.55, 0, 1);
             // A little grain hides the steps between such dark colours.
             var speck = grain[y * SkyWidth + x];
+            if (hue is not null)
+            {
+                var (across, down) = (2.0 * x / SkyWidth - 1, 2.0 * y / SkyHeight - 1);
+                shade = Math.Clamp(shade * 1.05 + 0.34 * Math.Pow(Math.Min(1, (across * across + down * down) / 1.7), 2), 0, 1);
+                return (Level(night.R, cloud.R), Level(night.G, cloud.G), Level(night.B, cloud.B), 1);
+            }
             return (Level(11, 22 + 58 * warm), Level(14, 58 - 22 * warm), Level(24, 104), 1);
 
             byte Level(double dark, double bright) => (byte)Math.Clamp(dark + (bright - dark) * shade + speck * 2.4, 0, 255);

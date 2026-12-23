@@ -125,6 +125,9 @@ public partial class MapView : UserControl
 
     public event Action<double>? Rushing;
 
+    /// <summary>You went into a drive, or out of one.</summary>
+    public event Action? HueChanged;
+
     private ISkyMap Map => GalaxyChoice.IsChecked == true ? Galaxy : Chart;
 
     private bool IsTree => FolderList.IsChecked == true && !IsSearch;
@@ -140,6 +143,9 @@ public partial class MapView : UserControl
     private string? Root => _here is null ? null : Path.GetPathRoot(_here.Path);
 
     public string? CurrentFolder => _here?.Path;
+
+    /// <summary>The colour of the drive you're in, or null when you're not in one.</summary>
+    public double? Hue => _isOut || Root is not { } root ? null : Palette.HueOf(root);
 
     /// <summary>Which picture is showing: Chart, Galaxy or List.</summary>
     public string CurrentView
@@ -288,6 +294,7 @@ public partial class MapView : UserControl
     {
         _here = node;
         if (_isOut) GoIn(Root);
+        HueChanged?.Invoke();
         _drawn = Shape(node);
         WatchHere();
         EmptyText.Text = node.TotalBytes == 0 ? "This folder is empty." : "";

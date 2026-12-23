@@ -62,6 +62,7 @@ public partial class MainWindow : Window
         SettingsView.FileWanted += Launch;
         SettingsView.LinkWanted += Launch;
         MapPage.Rushing += Stars.Rush;
+        MapPage.HueChanged += ShowSky;
         MapPage.Changed += () => RefreshOverviewAsync().Go();
         MapPage.Moved += (name, bytes, binned) => SayMoved($"{name} ({Words.Size(bytes)})", binned);
         MapPage.RuleWanted += OnRuleWanted;
@@ -626,7 +627,11 @@ public partial class MainWindow : Window
         TidyPage.Visibility = TidyTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = SettingsTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (SettingsTab.IsChecked == true) SettingsView.ShowNightAsync().Go();
+        ShowSky();
     }
+
+    // The other pages are about every drive, so only Explore takes a drive's colour.
+    private void ShowSky() => Stars.TintAsync(MapTab.IsChecked == true ? MapPage.Hue : null).Go();
 
     protected override void OnSourceInitialized(EventArgs e)
     {
