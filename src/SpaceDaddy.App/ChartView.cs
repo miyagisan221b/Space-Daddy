@@ -26,20 +26,6 @@ public sealed class ChartView : FrameworkElement, ISkyMap
     private static readonly double[] Sparks = [0.35, 0.62, 0.8, 3.5, 3.72, 5.4];
     private static readonly Geometry[] Rocks = [.. Enumerable.Range(0, 4).Select(Rock)];
 
-    /// <summary>What the eye sees: a point on the chart lands on the screen at Shift plus the point times Scale, from the middle.</summary>
-    private readonly record struct Camera(Vector Shift, double Scale)
-    {
-        public static Camera Home { get; } = new(new(), 1);
-
-        public static Camera Showing(Vector point, Vector at, double scale) => new(at - point * scale, scale);
-    }
-
-    /// <summary>One point sliding across the screen while the zoom changes around it.</summary>
-    private readonly record struct Slide(Vector Point, Vector From, Vector To, double ScaleFrom, double ScaleTo)
-    {
-        public Camera At(double u) => Camera.Showing(Point, From + (To - From) * u, ScaleFrom * Math.Pow(ScaleTo / ScaleFrom, u));
-    }
-
     private sealed record Trip(StarChart? Old, Slide Leaving, Slide Coming, double Start, int Direction);
     private readonly record struct Target(Spot Spot, Rect Place, Point Centre, double Reach);
 
@@ -75,6 +61,7 @@ public sealed class ChartView : FrameworkElement, ISkyMap
     public event Action<Spot>? Opened;
     public event Action<Spot?>? Hovered;
     public event Action<FolderNode>? Arrived;
+    public event Action? LeftDrive;
     public event Action<double>? Rushing;
 
     public Thickness Covered
@@ -184,19 +171,13 @@ public sealed class ChartView : FrameworkElement, ISkyMap
         {
             var scale = _camera.Scale * Math.Pow(glide.Scale / _camera.Scale, 1 - Math.Exp(-14 * passed));
             if (Math.Abs(Math.Log(glide.Scale / scale)) < 0.004) (scale, _glide) = (glide.Scale, null);
-            ZoomAround(glide.Anchor, scale);
+            _camera = _camera.ZoomedAround(glide.Anchor, scale);
         }
         else Tick(false);
         InvalidateVisual();
     }
 
-    private void ZoomAround(Vector anchor, double scale)
-    {
-        var point = (anchor - _camera.Shift) / _camera.Scale;
-        _camera = Camera.Showing(point, anchor, scale);
-    }
-
-    /// <summary>Zooms towards the pointer. Far enough in takes you into what's under it, and far enough out takes you up a folder.</summary>
+    /// <summary>Zooms towards the pointer. Far enough in takes you into what's under it, and far enough out takes you up a folder, or out of the drive.</summary>
     public void Zoom(Point at, int delta)
     {
         if (_chart is null || _trip is not null) return;
@@ -212,12 +193,20 @@ public sealed class ChartView : FrameworkElement, ISkyMap
             Travel(above);
             return;
         }
+        if (delta < 0 && scale < LeaveAt)
+        {
+            // Ready for when you come back.
+            Settle();
+            _camera = Camera.Home;
+            LeftDrive?.Invoke();
+            return;
+        }
 
         _glide = (anchor, Math.Clamp(scale, LeaveAt, 2 * EnterAt));
         if (CanAnimate) Tick(true);
         else
         {
-            ZoomAround(anchor, _glide.Value.Scale);
+            _camera = _camera.ZoomedAround(anchor, _glide.Value.Scale);
             _glide = null;
         }
         InvalidateVisual();

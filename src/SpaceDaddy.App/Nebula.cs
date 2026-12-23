@@ -9,11 +9,14 @@ public static class Nebula
 {
     private const int WispSize = 192;
     private const int WispKinds = 3;
+    private const int SpiralSize = 448;
+    private const double Winding = 2.6;
     private const int SkyWidth = 512;
     private const int SkyHeight = 320;
     private static readonly double[] Lattice = MakeLattice();
     private static readonly double[]?[] Shapes = new double[WispKinds][];
     private static readonly Dictionary<(int, int), ImageSource> Wisps = [];
+    private static readonly Dictionary<(int, int), ImageSource> Spirals = [];
 
     // Painted on first use. Doing it while this class is still being set up would leave the helper threads waiting for that to finish, forever.
     private static readonly Lazy<ImageSource> LazySky = new(MakeSky);
@@ -29,6 +32,39 @@ public static class Nebula
         var shape = Shapes[key.Item2] ??= MakeShape(key.Item2);
         var colour = Palette.Hsl(hue, 0.85, 0.58);
         return Wisps[key] = Picture(WispSize, WispSize, (x, y) => (colour.R, colour.G, colour.B, shape[y * WispSize + x]));
+    }
+
+    /// <summary>How far round the first arm of a spiral is, at this distance from the middle. The second is straight across from it.</summary>
+    public static double ArmAt(double reach) => Winding * Math.Log(reach + 0.08);
+
+    /// <summary>How far out a spiral is lit. It goes by area, so half full looks half full.</summary>
+    public static double LitTo(double full) => Math.Sqrt(Math.Clamp(full, 0, 1));
+
+    /// <summary>A galaxy seen from straight above, lit from the middle out as far as it's full. The rest is there, but dark.</summary>
+    public static ImageSource Spiral(double hue, double full)
+    {
+        // In small steps, so a few more files don't mean a new picture.
+        var key = ((int)hue, (int)Math.Round(50 * Math.Clamp(full, 0, 1)));
+        if (Spirals.TryGetValue(key, out var known)) return known;
+        var (gas, dark) = (Palette.Hsl(hue, 0.95, 0.6), Palette.Hsl(220, 0.25, 0.55));
+        var lit = LitTo(key.Item2 / 50.0);
+        return Spirals[key] = Picture(SpiralSize, SpiralSize, (x, y) =>
+        {
+            var (u, v) = (2.0 * x / SpiralSize - 1, 2.0 * y / SpiralSize - 1);
+            var reach = Math.Sqrt(u * u + v * v);
+            if (reach >= 1) return (0, 0, 0, 0);
+            var arm = Math.Pow(0.5 + 0.5 * Math.Cos(2 * (Math.Atan2(v, u) - ArmAt(reach))), 1.8);
+            var cloud = 0.25 + 1.5 * Layers(u * 5 + hue, v * 5 + 3);
+            var edge = Math.Min(1, 4 * (1 - reach));
+            var glow = 0.75 * Math.Exp(-reach / 0.2);
+            var core = Math.Exp(-reach * reach / 0.012);
+            var amount = edge * (0.1 + 0.85 * arm) * cloud * (1 - 0.45 * reach) + glow;
+            var on = Math.Clamp((lit - reach) / 0.12 + 0.5, 0, 1);
+            var white = Math.Clamp(core + 0.55 * glow + 0.25 * arm * cloud * (1 - reach), 0, 1) * on;
+            return (Mix(dark.R, gas.R), Mix(dark.G, gas.G), Mix(dark.B, gas.B), amount * (0.26 + 0.74 * on) + core * on);
+
+            byte Mix(byte off, byte colour) => (byte)Math.Clamp((off + (colour - off) * on) * (1 - white) + 255 * white, 0, 255);
+        });
     }
 
     private static double[] MakeShape(int kind)

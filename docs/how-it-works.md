@@ -20,6 +20,7 @@ The app uses no NuGet packages, only .NET and Windows.
 3. The app opens the newest snapshot and turns it back into a tree. That's why it opens without scanning.
 4. **`MapView`** is the Explore screen. It owns where you are, what you've picked and the folder list.
 5. **`ChartView`** and **`GalaxyView`** draw it. Both are an `ISkyMap`, and only the one on show is kept up to date. The other catches up when you switch.
+6. **`CosmosView`** draws all the drives at once, one level above both of them. It isn't an `ISkyMap`, because it shows drives and not a folder. `MapView.Drives.cs` moves you between the two.
 
 **`Growth`** compares two snapshots and names the deepest folder that explains most of a change. **`Forecast`** uses up to eight days of history to guess when a drive fills up. **`RuleFinder`** finds folders that are past their rule. **`KeepRule.Problem`** says what's wrong with a rule, and a rule with a problem never offers anything. **`Kinds`** sorts files by the end of their name while a drive is being read.
 
@@ -42,6 +43,13 @@ Each check saves how many files it read, and the next one shows its progress aga
 - **`ChartLayout.Join`** draws the lines that link the stars. They reach every star and never cross.
 - The same folder always gets the same shape, so you come to know it by sight.
 - **`Nebula`** paints the clouds once and keeps them as pictures. Drawing a frame is then cheap.
+
+## All your drives
+
+- Sizes come straight from Windows, so a drive shows even if it has never been read.
+- Drives differ in size far more than would fit on a screen, so `CosmosView` evens them out. Bigger is still always bigger, but don't compare the areas.
+- A galaxy is lit from the middle out, and it goes by area: half full lights half of it. The list beside it has the exact numbers.
+- A whole drive can't be moved or deleted from here.
 
 ## Choices worth keeping
 

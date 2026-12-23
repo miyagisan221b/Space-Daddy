@@ -57,12 +57,15 @@ async Task DrawAsync()
 
     var map = (MapView)window.FindName("MapPage");
     map.IsLive = false;
+    map.LookAtDrives = _ => MadeUpDrive.Looks;
     map.Use(MadeUpDrive.Check);
     Lay();
     await map.GoToAsync(@"C:\");
     Save("star-chart");
     ((RadioButton)map.FindName("GalaxyChoice")).IsChecked = true;
     Save("galaxy");
+    map.ShowAllDrives();
+    Save("drives");
 
     void Lay()
     {
@@ -73,8 +76,6 @@ async Task DrawAsync()
 
     void Save(string name)
     {
-        // The real drives would show up here otherwise.
-        ((ItemsControl)map.FindName("DriveChips")).ItemsSource = MadeUpDrive.Chips;
         // Lists fill in over a few passes.
         for (var i = 0; i < 3; i++)
         {

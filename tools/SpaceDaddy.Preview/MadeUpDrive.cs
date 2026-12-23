@@ -30,10 +30,12 @@ internal static class MadeUpDrive
 
     public static Snapshot Check { get; } = MakeCheck();
 
-    public static DriveChip[] Chips { get; } =
+    public static DriveLook[] Looks { get; } =
     [
-        new(@"C:\", "C", "118 GB free", 87, Palette.OfDrive("C"), Palette.Quiet, true), new(@"D:\", "D", "1.2 TB free", 38, Palette.OfDrive("D"), Palette.Quiet, false), new(@"E:\", "E", "41 GB free", 92, Palette.OfDrive("E"), Palette.Watch, false),
+        Look(@"C:\", "Windows", 890, 118), Look(@"D:\", "Games", 1980, 1230), Look(@"E:\", "Photos", 512, 41), Look(@"V:\", "Backups", 7400, 2900),
     ];
+
+    private static DriveLook Look(string root, string label, double total, double free) => new(root, label, (long)(total * GB), (long)(free * GB));
 
     private static Snapshot MakeCheck()
     {

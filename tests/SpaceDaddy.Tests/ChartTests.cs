@@ -98,8 +98,11 @@ public class ChartTests
         Assert.Equal([@"C:\Steam"], arrived);
         for (var i = 0; i < 12 && arrived.Count == 1; i++) Zoom(chart, new(500, 380), -120);
         Assert.Equal([@"C:\Steam", @"C:\"], arrived);
-        // There's nowhere above a drive, so it just stops.
-        for (var i = 0; i < 12; i++) Zoom(chart, new(500, 380), -120);
+        // Above a drive is the rest of your drives.
+        var left = 0;
+        chart.LeftDrive += () => left++;
+        for (var i = 0; i < 12 && left == 0; i++) Zoom(chart, new(500, 380), -120);
+        Assert.Equal(1, left);
         Assert.Equal(2, arrived.Count);
         Assert.Contains(@"C:\Leaf", Seen(chart).Keys);
     });

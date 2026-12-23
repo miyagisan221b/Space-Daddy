@@ -33,6 +33,7 @@
         <!-- Behind everything, so worlds drift under the panels instead of being cut off by them. -->
         <local:GalaxyView x:Name="Galaxy" Grid.RowSpan="3" Grid.ColumnSpan="2" Margin="-24,-14,-24,-20" Visibility="Collapsed" ContextMenu="{StaticResource Actions}" AutomationProperties.Name="Galaxy" />
         <local:ChartView x:Name="Chart" Grid.RowSpan="3" Grid.ColumnSpan="2" Margin="-24,-14,-24,-20" ContextMenu="{StaticResource Actions}" AutomationProperties.Name="Star chart" />
+        <local:CosmosView x:Name="Cosmos" Grid.RowSpan="3" Grid.ColumnSpan="2" Margin="-24,-14,-24,-20" Visibility="Collapsed" ContextMenu="{StaticResource Actions}" AutomationProperties.Name="Your drives" />
         <TextBlock x:Name="EmptyText" Grid.Row="1" Grid.Column="1" Style="{StaticResource Quiet}" FontSize="18" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
 
         <DockPanel x:Name="TopBar" Grid.ColumnSpan="2" Margin="0,0,0,12" LastChildFill="False" SizeChanged="OnPanelSize">
@@ -74,15 +75,15 @@
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                     <Button x:Name="BackButton" Style="{StaticResource Icon}" Content="&#xE72B;" Click="OnBack" ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back" />
                     <Button x:Name="ForwardButton" Style="{StaticResource Icon}" Content="&#xE72A;" Click="OnForward" ToolTip="Forward (Alt+Right)" AutomationProperties.Name="Forward" />
-                    <Button x:Name="UpButton" Style="{StaticResource Icon}" Content="&#xE74A;" Click="OnUp" ToolTip="Up one folder (Backspace)" AutomationProperties.Name="Up one folder" />
+                    <Button x:Name="UpButton" Style="{StaticResource Icon}" Content="&#xE74A;" Click="OnUp" ToolTip="Up (Backspace)" AutomationProperties.Name="Up" />
                     <Button x:Name="RescanButton" DockPanel.Dock="Right" Click="OnRescan" ToolTip="F5" Content="Rescan" />
                     <TextBlock />
                 </DockPanel>
-                <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                <Grid x:Name="SearchBox" DockPanel.Dock="Top" Margin="0,0,0,10">
                     <TextBox x:Name="Search" TextChanged="OnSearch" ToolTip="Ctrl+F" AutomationProperties.Name="Find a folder or big file" />
                     <TextBlock x:Name="SearchHint" Text="Find a folder or big file" Style="{StaticResource Quiet}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,0,0" />
                 </Grid>
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                <StackPanel x:Name="ListKinds" DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
                     <RadioButton x:Name="FolderList" Content="Folders" GroupName="List" IsChecked="True" Style="{StaticResource Underlined}" Checked="OnListKind" />
                     <RadioButton x:Name="FileList" Content="Big files" GroupName="List" Style="{StaticResource Underlined}" Checked="OnListKind" />
                     <RadioButton x:Name="GrewList" Content="What grew" GroupName="List" Style="{StaticResource Underlined}" Checked="OnListKind" />
@@ -145,6 +146,11 @@
         </Border>
 
         <Border x:Name="CrumbBar" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,0,0,0" CornerRadius="12" Padding="4" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+            <DockPanel>
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button Content="Your drives" Click="OnAllDrives" Padding="9,5" BorderThickness="0" Background="Transparent" />
+                <TextBlock Text="›" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="1,0" />
+            </StackPanel>
             <ItemsControl x:Name="Crumbs" Focusable="False">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
@@ -156,6 +162,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </DockPanel>
         </Border>
     </Grid>
 </UserControl>

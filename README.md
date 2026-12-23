@@ -30,6 +30,7 @@ The app isn't signed, so an antivirus may be suspicious of a fresh build.
 - **Explore:** find your way around a drive.
   - **Constellations:** the star chart above. The glowing sun is what you've picked, or the biggest thing there if you haven't picked anything.
   - **Galaxy:** folders as worlds you fly through. A ring means you can go in.
+  - **Your drives:** keep zooming out, from either picture, to see every drive as its own galaxy. A bigger galaxy is a bigger drive, and the lit part is what's used.
   - **List:** folders at full width, with no picture.
   - **Beside the picture:** your folders, the biggest files, what grew, and the kinds of file taking up space.
 - **Overview:** one next step, how each drive is going, free space over time, and what grew in the last day, week or month.
@@ -47,10 +48,10 @@ Sizes update by themselves while you look at a drive. That covers changes since 
 | Click | Pick something, then use the buttons at the bottom |
 | Ctrl+click or Shift+click, in the folder list | Pick several things and move them together |
 | Double-click | Go into a folder |
-| Scroll | Zoom. Keep going to enter a folder or leave it |
+| Scroll | Zoom. Keep going to enter a folder or leave it, all the way out to your drives |
 | Drag | Move around |
 | Right-click | Go in, show in Explorer, copy the path, rescan, set a rule, move to the Recycle Bin, or delete for good |
-| Backspace | Go up a folder |
+| Backspace | Go up a folder. From the top of a drive, it shows all your drives |
 | Left and right arrows, in the folder list | Close and open a folder |
 | Alt+Left and Alt+Right, or the mouse side buttons | Go back and forward |
 | Ctrl+F | Find a folder or big file on this drive |
@@ -65,6 +66,8 @@ If animations are off in Windows, the app jumps instead of flying.
 It opens where you left off: same place on screen, same picture, same folder. Opening it twice brings up the window you already have.
 
 ![The same drive as a galaxy of worlds](docs/galaxy.png)
+
+![All the drives, each one a galaxy](docs/drives.png)
 
 ## Rules
 

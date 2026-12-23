@@ -11,8 +11,19 @@ public sealed record DriveChoice(string Root, string Label, long Bytes, bool IsO
     public string Spoken => $"{Title}, {Detail}";
 }
 
+/// <summary>How full a drive is right now.</summary>
+public sealed record DriveLook(string Root, string Label, long Total, long Free)
+{
+    public string Title => Label.Length == 0 ? Words.Letter(Root) : $"{Words.Letter(Root)} {Label}";
+    public long Used => Total - Free;
+    public double UsedPercent => 100.0 * Used / Math.Max(1, Total);
+}
+
 public static class Drives
 {
+    /// <summary>The ones that are here and can be read. The rest are left out.</summary>
+    public static IReadOnlyList<DriveLook> LookAt(IReadOnlyList<string> roots) => [.. roots.Select(r => Try(new DriveInfo(r), d => new DriveLook(d.Name, d.VolumeLabel, d.TotalSize, d.TotalFreeSpace))).OfType<DriveLook>()];
+
     /// <summary>Every drive in or plugged into this PC, plus watched ones that are missing. Network drives are left out: they're slow, and have no Recycle Bin.</summary>
     public static List<DriveChoice> All(IReadOnlyCollection<string> watched)
     {
@@ -25,11 +36,14 @@ public static class Drives
     public static string? Tidied(string? drive) =>
         drive?.Trim() is { Length: > 0 } d && char.IsAsciiLetter(d[0]) && d[1..] is "" or ":" or @":\" or ":/" ? $@"{char.ToUpperInvariant(drive.Trim()[0])}:\" : null;
 
-    private static DriveChoice? Look(DriveInfo drive, IReadOnlyCollection<string> watched)
+    private static DriveChoice? Look(DriveInfo drive, IReadOnlyCollection<string> watched) =>
+        Try(drive, d => new DriveChoice(d.Name, d.VolumeLabel, d.TotalSize, watched.Contains(d.Name, StringComparer.OrdinalIgnoreCase)));
+
+    private static T? Try<T>(DriveInfo drive, Func<DriveInfo, T> look) where T : class
     {
         try
         {
-            return drive.IsReady ? new(drive.Name, drive.VolumeLabel, drive.TotalSize, watched.Contains(drive.Name, StringComparer.OrdinalIgnoreCase)) : null;
+            return drive.IsReady ? look(drive) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

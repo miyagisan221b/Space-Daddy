@@ -13,6 +13,9 @@ public interface ISkyMap
     /// <summary>You got somewhere by zooming or dragging.</summary>
     event Action<FolderNode>? Arrived;
 
+    /// <summary>You zoomed out past the whole drive.</summary>
+    event Action? LeftDrive;
+
     /// <summary>How hard you're flying: positive in, negative out, 0 at rest.</summary>
     event Action<double>? Rushing;
 

@@ -69,6 +69,14 @@ public class GalaxyTests
         Assert.Equal([@"C:\Steam"], arrived);
         for (var i = 0; i < 12 && arrived.Count == 1; i++) Zoom(galaxy, new(450, 350), -120);
         Assert.Equal([@"C:\Steam", @"C:\"], arrived);
+        // Above a drive is the rest of your drives. The drive is whole again when you come back.
+        var left = 0;
+        galaxy.LeftDrive += () => left++;
+        for (var i = 0; i < 12 && left == 0; i++) Zoom(galaxy, new(450, 350), -120);
+        Assert.Equal(1, left);
+        Assert.Equal(2, arrived.Count);
+        galaxy.UpdateLayout();
+        Assert.Contains(@"C:\Leaf", Seen(galaxy).Keys);
     });
 
     [Fact]

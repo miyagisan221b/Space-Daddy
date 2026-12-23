@@ -112,6 +112,11 @@ public partial class MapView
     private void ShowLive(Drive drive)
     {
         if (_here is null || Root is null || !Root.Equals(drive.Check.Drive, StringComparison.OrdinalIgnoreCase)) return;
+        if (_isOut)
+        {
+            ShowChips();
+            return;
+        }
         // What grew and Kinds come from full reads, so they wait for the next one.
         if (IsSearch || !(GrewList.IsChecked == true || IsKinds))
         {

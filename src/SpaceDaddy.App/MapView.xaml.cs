@@ -58,19 +58,23 @@ public partial class MapView : UserControl
             map.Picked += Pick;
             map.Opened += Open;
             map.Arrived += folder => Visit(folder);
-            map.Hovered += s =>
-            {
-                _isHovering = s is not null;
-                Describe(s ?? _picked);
-            };
+            map.LeftDrive += ShowAllDrives;
+            map.Hovered += OnMapHover;
             map.Rushing += amount => Rushing?.Invoke(amount);
         }
+        ConnectDrives();
         _typing.Tick += (_, _) =>
         {
             _typing.Stop();
             FillList();
         };
         Describe(null);
+    }
+
+    private void OnMapHover(Spot? spot)
+    {
+        _isHovering = spot is not null;
+        Describe(spot ?? _picked);
     }
 
     /// <summary>Runs a scan in the background: which drive, what to call it, and how many files to expect, or 0 if nobody knows. Null when stopped, or when that drive is already being read.</summary>
@@ -131,7 +135,7 @@ public partial class MapView : UserControl
 
     private bool IsMany => _manyPicked > 1;
 
-    private IReadOnlyList<Spot> Movable => [.. (IsMany ? _many : _picked is { IsProtected: false } one ? [one] : []).Where(s => s.Path is { } path && !_leaving.Contains(path))];
+    private IReadOnlyList<Spot> Movable => _isOut ? [] : [.. (IsMany ? _many : _picked is { IsProtected: false } one ? [one] : []).Where(s => s.Path is { } path && !_leaving.Contains(path))];
 
     private string? Root => _here is null ? null : Path.GetPathRoot(_here.Path);
 
@@ -171,7 +175,8 @@ public partial class MapView : UserControl
         if (Root is null || _roots.Length == 0 || _roots.Contains(Root, StringComparer.OrdinalIgnoreCase)) return;
         _back.Clear();
         _forward.Clear();
-        await GoToAsync(_roots[0]);
+        ShowSteps();
+        if (!_isOut) await GoToAsync(_roots[0]);
     }
 
     /// <summary>A newer check of a whole drive, from anywhere in the app.</summary>
@@ -195,6 +200,12 @@ public partial class MapView : UserControl
     {
         var picked = _picked?.Path;
         var here = _drives[root].Tree.Nearest(path).Outer;
+        if (_isOut)
+        {
+            _here = here;
+            ShowChips();
+            return;
+        }
         Show(here, picked is null ? null : Find(_drives[root], here, picked));
     }
 
@@ -208,7 +219,7 @@ public partial class MapView : UserControl
         {
             // The one that was clicked isn't the one on show.
             ShowChips();
-            if (_here is not null) StillReading?.Invoke(root);
+            if (_here is not null || _isOut) StillReading?.Invoke(root);
             return;
         }
         // Something else was picked while this was loading.
@@ -237,10 +248,10 @@ public partial class MapView : UserControl
 
     private async Task ReadFirstTimeAsync(string root)
     {
-        if (_here is null) EmptyText.Text = $"Reading {Words.Letter(root)} for the first time.\nAfter this it opens straight away.";
+        if (_here is null && !_isOut) EmptyText.Text = $"Reading {Words.Letter(root)} for the first time.\nAfter this it opens straight away.";
         var isRead = await ReadDriveAsync(root);
         // Never moves you away from what you're looking at.
-        if (_here is not null)
+        if (_here is not null || _isOut)
         {
             if (isRead) Ready?.Invoke(root);
         }
@@ -265,9 +276,9 @@ public partial class MapView : UserControl
 
     private void Visit(FolderNode node, Spot? pick = null)
     {
-        if (_here is not null && _here.Path != node.Path)
+        if (_here is not null && WhereNow != node.Path)
         {
-            _back.Push(_here.Path);
+            _back.Push(WhereNow);
             _forward.Clear();
         }
         Show(node, pick);
@@ -276,6 +287,7 @@ public partial class MapView : UserControl
     private void Show(FolderNode node, Spot? pick = null)
     {
         _here = node;
+        if (_isOut) GoIn(Root);
         _drawn = Shape(node);
         WatchHere();
         EmptyText.Text = node.TotalBytes == 0 ? "This folder is empty." : "";
@@ -287,45 +299,63 @@ public partial class MapView : UserControl
         var trail = new List<FolderNode>();
         for (var n = node; n is not null; n = n.Above) trail.Insert(0, n);
         Crumbs.ItemsSource = trail;
-        BackButton.IsEnabled = _back.Count > 0;
-        ForwardButton.IsEnabled = _forward.Count > 0;
-        UpButton.IsEnabled = node.Above is not null;
+        ShowSteps();
         ShowRescan();
         ShowChips();
     }
 
+    private void ShowSteps()
+    {
+        BackButton.IsEnabled = _back.Count > 0;
+        ForwardButton.IsEnabled = _forward.Count > 0;
+        UpButton.IsEnabled = !_isOut && _here is not null;
+    }
+
     private void ShowRescan()
     {
-        RescanButton.IsEnabled = !IsBeingRead(Root);
-        RescanButton.Content = !RescanButton.IsEnabled ? "Reading" : _here?.Above is null ? "Rescan drive" : "Rescan this folder";
+        var isReading = IsBeingRead(_isOut ? _picked?.Path : Root);
+        RescanButton.IsEnabled = !isReading && (!_isOut || _picked is not null);
+        RescanButton.Content = isReading ? "Reading" : _isOut || _here?.Above is null ? "Rescan drive" : "Rescan this folder";
     }
 
     public void ShowChips()
     {
-        var chips = _roots.Select(r => new DriveInfo(r)).Where(d => d.IsReady).Select(d =>
-        {
-            var used = 100.0 * (d.TotalSize - d.TotalFreeSpace) / d.TotalSize;
-            return new DriveChip(d.Name, d.Name[..1], IsBeingRead(d.Name) ? "Reading now" : $"{Words.Size(d.TotalFreeSpace)} free", used, Palette.OfDrive(d.Name), used > 95 ? Palette.Act : used > 88 ? Palette.Watch : Palette.Quiet, d.Name.Equals(Root, StringComparison.OrdinalIgnoreCase));
-        }).ToList();
+        var looks = LookAtDrives(_roots);
+        var chips = looks.Select(d => new DriveChip(d.Root, d.Root[..1], IsBeingRead(d.Root) ? "Reading now" : $"{Words.Size(d.Free)} free", d.UsedPercent, Palette.OfDrive(d.Root),
+            d.UsedPercent > 95 ? Palette.Act : d.UsedPercent > 88 ? Palette.Watch : Palette.Quiet, !_isOut && d.Root.Equals(Root, StringComparison.OrdinalIgnoreCase))).ToList();
         // Making them again for nothing would take the keyboard focus away.
         if (DriveChips.ItemsSource is not List<DriveChip> shown || !shown.SequenceEqual(chips)) DriveChips.ItemsSource = chips;
+        if (_isOut) ShowDrives(looks);
     }
 
     private void Open(Spot spot)
     {
-        if (spot.Folder is { HasInside: true } folder) Visit(folder.Outer);
+        if (_isOut)
+        {
+            if (spot.Path is { } root) GoToAsync(root).Go();
+        }
+        else if (spot.Folder is { HasInside: true } folder) Visit(folder.Outer);
         else if (spot.File is not null) ShowInExplorer(spot);
     }
 
     private void GoUp()
     {
+        if (_isOut) return;
         if (_here?.Above is { } above) Visit(above);
+        else ShowAllDrives();
     }
 
     private void Step(Stack<string> from, Stack<string> to)
     {
-        if (_here is null || !from.TryPop(out var path) || !_drives.TryGetValue(Path.GetPathRoot(path) ?? path, out var drive)) return;
-        to.Push(_here.Path);
+        if (_here is null || !from.TryPop(out var path)) return;
+        if (path == Everywhere)
+        {
+            to.Push(WhereNow);
+            ComeOut();
+            return;
+        }
+        if (!_drives.TryGetValue(Path.GetPathRoot(path) ?? path, out var drive)) return;
+        to.Push(WhereNow);
         Show(drive.Tree.Nearest(path).Outer);
     }
 
@@ -333,7 +363,8 @@ public partial class MapView : UserControl
 
     private void FillList()
     {
-        if (_here is null || Root is null || !_drives.TryGetValue(Root, out var drive)) return;
+        if (_isOut || _here is null || Root is null || !_drives.TryGetValue(Root, out var drive)) return;
+        _isListingDrives = false;
         SearchHint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         _listed = drive.Check;
         var (rows, note) = RowsFor(drive);
@@ -466,7 +497,12 @@ public partial class MapView : UserControl
         _picked = spot;
         _many = [];
         _manyPicked = 0;
-        Map.Pick(spot?.Path);
+        if (_isOut)
+        {
+            Cosmos.Pick(spot?.Path);
+            ShowRescan();
+        }
+        else Map.Pick(spot?.Path);
         Describe(spot);
         var inList = List.SelectedItems.Count == 1 ? (List.SelectedItem as FolderRow)?.Spot : null;
         if (spot?.Path is not { } path)
@@ -490,7 +526,9 @@ public partial class MapView : UserControl
         _picked = null;
         _manyPicked = spots.Count;
         _many = Spot.Outermost(spots.Where(s => !s.IsProtected));
-        Map.Pick(null);
+        if (_isOut) Cosmos.Pick(null);
+        else Map.Pick(null);
+        ShowRescan();
         Describe(null);
     }
 
@@ -498,7 +536,7 @@ public partial class MapView : UserControl
     {
         var kept = _manyPicked - _many.Count;
         PickedName.Text = _many.Count == 0 ? $"{_manyPicked} picked" : $"{_many.Count} picked  {Words.Size(_many.Sum(s => s.Bytes))}";
-        PickedPath.Text = _many.Count == 0 ? "Windows or your programs need these."
+        PickedPath.Text = _many.Count == 0 ? _isOut ? "Click one to go back to just that." : "Windows or your programs need these."
             : kept == 0 ? "Move them together, or click one to go back to just that."
             : $"Leaves out {kept} more: needed by Windows or your programs, or inside something else you picked.";
         ShowButtons();
@@ -511,19 +549,25 @@ public partial class MapView : UserControl
             DescribeMany();
             return;
         }
+        if (_isOut && spot is null)
+        {
+            DescribeDrives();
+            return;
+        }
         PickedName.Text = spot is not null ? $"{spot.Name}  {Words.Size(spot.Bytes)}"
             : _here is null ? "" : $"{(_here.Parent is null ? Words.Letter(_here.Name) : _here.Name)}  {Words.Size(_here.TotalBytes)}";
         PickedPath.Text = spot is null ? _here is null || Root is null || !_drives.TryGetValue(Root, out var drive) ? "" : $"{Freshness(drive.Check)} {(ListChoice.IsChecked == true ? "Open folders with the arrows. Hold Ctrl to pick several." : $"Bigger {(Map == Chart ? "star" : "world")}, more space. Scroll to zoom, drag to move, double-click to go in.")}"
-            : spot.Path ?? (spot.Where.Length > 0 ? spot.Where : "Too small to list one by one");
+            : _isOut ? spot.Where : spot.Path ?? (spot.Where.Length > 0 ? spot.Where : "Too small to list one by one");
         ShowButtons();
     }
 
     private void ShowButtons()
     {
-        GoInButton.IsEnabled = _picked?.Folder is { HasInside: true };
+        GoInButton.IsEnabled = _isOut ? _picked is not null : _picked?.Folder is { HasInside: true };
         ExplorerButton.IsEnabled = _picked?.Path is not null;
         BinButton.IsEnabled = EraseButton.IsEnabled = Movable.Count > 0;
         BinButton.ToolTip = EraseButton.ToolTip = BinButton.IsEnabled || !IsMany && _picked?.Path is null ? null
+            : _isOut ? "Only things inside a drive can be moved"
             : _leaving.Count > 0 && (_picked?.Path is not { } path || _leaving.Contains(path)) ? "It's already on its way out" : "Windows or your programs need this";
     }
 
@@ -705,13 +749,15 @@ public partial class MapView : UserControl
         if (!IsInitialized) return;
         var isList = ListChoice.IsChecked == true;
         CrumbBar.Visibility = isList ? Visibility.Collapsed : Visibility.Visible;
-        Chart.Visibility = ChartChoice.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        Galaxy.Visibility = GalaxyChoice.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        ShowLayers();
         ListColumn.Width = isList ? new(1, GridUnitType.Star) : new(PanelWidth);
         GalaxyColumn.Width = isList ? new(0) : new(1, GridUnitType.Star);
         // Only the one on show is kept up to date, so the other has to catch up.
-        if (_here is not null) Map.GoTo(_here);
-        Map.Pick(_picked?.Path);
+        if (_here is not null && !_isOut)
+        {
+            Map.GoTo(_here);
+            Map.Pick(_picked?.Path);
+        }
         Describe(_picked);
     }
 
@@ -720,7 +766,7 @@ public partial class MapView : UserControl
         var edge = Galaxy.Margin;
         Galaxy.Covered = new(SidePanel.ActualWidth - edge.Left, TopBar.ActualHeight - edge.Top, 0, BottomBar.ActualHeight + 12 - edge.Bottom);
         // The chart fills its corners, so it also keeps clear of the path.
-        Chart.Covered = Galaxy.Covered with { Top = Galaxy.Covered.Top + CrumbBar.ActualHeight };
+        Chart.Covered = Cosmos.Covered = Galaxy.Covered with { Top = Galaxy.Covered.Top + CrumbBar.ActualHeight };
     }
 
     private void OnToggle(object sender, RoutedEventArgs e) => Toggle((FolderRow)((FrameworkElement)sender).DataContext);
@@ -813,7 +859,7 @@ public partial class MapView : UserControl
     private void OnActions(object sender, RoutedEventArgs e)
     {
         foreach (var item in ((ContextMenu)sender).Items.OfType<MenuItem>())
-            item.IsEnabled = item.Tag switch { "Rule" => RuleFolder is not null, "GoIn" => GoInButton.IsEnabled, "Explorer" => ExplorerButton.IsEnabled, "Bin" => BinButton.IsEnabled, "Rescan" => !IsMany && !IsBeingRead(Root), _ => true };
+            item.IsEnabled = item.Tag switch { "Rule" => RuleFolder is not null, "GoIn" => GoInButton.IsEnabled, "Explorer" => ExplorerButton.IsEnabled, "Bin" => BinButton.IsEnabled, "Rescan" => !IsMany && !IsBeingRead(_isOut ? _picked?.Path : Root), _ => true };
     }
 
     private void OnRule(object sender, RoutedEventArgs e)
@@ -849,10 +895,10 @@ public partial class MapView : UserControl
 
     private void OnUp(object sender, RoutedEventArgs e) => GoUp();
 
-    private void OnRescan(object sender, RoutedEventArgs e) => RescanAsync(_here).Go();
+    private void OnRescan(object sender, RoutedEventArgs e) => RescanAsync(ToRescan).Go();
 
     // A file can't be scanned by itself, so its folder is.
-    private void OnRescanPicked(object sender, RoutedEventArgs e) => RescanAsync(_picked?.Folder ?? _picked?.Owner ?? _here).Go();
+    private void OnRescanPicked(object sender, RoutedEventArgs e) => RescanAsync(_picked?.Folder ?? _picked?.Owner ?? ToRescan).Go();
 
     protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
     {
@@ -866,8 +912,8 @@ public partial class MapView : UserControl
     {
         if (modifiers == ModifierKeys.Alt && key == Key.Left) Step(_back, _forward);
         else if (modifiers == ModifierKeys.Alt && key == Key.Right) Step(_forward, _back);
-        else if (modifiers == ModifierKeys.Control && key == Key.F) Search.Focus();
-        else if (key == Key.F5) RescanAsync(_here).Go();
+        else if (modifiers == ModifierKeys.Control && key == Key.F && !_isOut) Search.Focus();
+        else if (key == Key.F5) RescanAsync(ToRescan).Go();
         else if (key == Key.Escape && Search.Text.Length > 0) Search.Clear();
         else if (modifiers == ModifierKeys.Shift && key == Key.Delete && !Search.IsKeyboardFocused && Movable.Count > 0) EraseAsync(Movable).Go();
         else if (Search.IsKeyboardFocused || modifiers != ModifierKeys.None) return false;

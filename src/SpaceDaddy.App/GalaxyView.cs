@@ -68,6 +68,8 @@ public sealed class GalaxyView : FrameworkElement, ISkyMap
 
     public event Action<FolderNode>? Arrived;
 
+    public event Action? LeftDrive;
+
     public event Action<double>? Rushing;
 
     /// <summary>How much of each edge has panels over it. The galaxy still shows behind them, but centres itself in the clear part.</summary>
@@ -349,7 +351,7 @@ public sealed class GalaxyView : FrameworkElement, ISkyMap
         InvalidateVisual();
     }
 
-    /// <summary>Zooms towards the pointer, or away from it.</summary>
+    /// <summary>Zooms towards the pointer, or away from it. Far enough out takes you out of the drive.</summary>
     public void Zoom(Point point, int delta)
     {
         if (_frame is null) return;
@@ -365,7 +367,16 @@ public sealed class GalaxyView : FrameworkElement, ISkyMap
         if (delta > 0 && scale > 60 * Fit) return;
         var whole = scale;
         for (var n = _frame; BodyOf(n) is { } body; n = n.Above!) whole /= body.R;
-        if (whole < 0.5 * Fit) scale *= 0.5 * Fit / whole;
+        if (whole < 0.5 * Fit)
+        {
+            // Ready for when you come back.
+            Settle();
+            _frame = _told = Top(_frame);
+            _camera = new(0, 0, Fit);
+            InvalidateVisual();
+            LeftDrive?.Invoke();
+            return;
+        }
 
         var anchor = new Point(_camera.X + (point.X - Middle.X) / _camera.Scale, _camera.Y + (point.Y - Middle.Y) / _camera.Scale);
         _glide = (anchor, scale);
