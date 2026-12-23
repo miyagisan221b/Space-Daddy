@@ -150,6 +150,14 @@ dotnet test tests/SpaceDaddy.Tests
 
 [How it works](docs/how-it-works.md) covers how the code is laid out, why it's built this way, and the traps to avoid.
 
+## Credits
+
+Made by [D20 Digital](https://www.d20digital.com.au/).
+
+- Coded by Opus 5.6
+- Art by Nanobanana 3
+- QA by Danny Summers at D20 Digital
+
 ## Licence
 
 [MIT](LICENSE). Use it, change it and share it, as long as you keep the copyright notice.

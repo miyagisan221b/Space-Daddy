@@ -60,6 +60,7 @@ public partial class MainWindow : Window
         SettingsView.DriveRemoved += () => OnDriveRemovedAsync().Go();
         SettingsView.WarningsChanged += () => RefreshOverviewAsync().Go();
         SettingsView.FileWanted += Launch;
+        SettingsView.LinkWanted += Launch;
         MapPage.Rushing += Stars.Rush;
         MapPage.Changed += () => RefreshOverviewAsync().Go();
         MapPage.Moved += (name, bytes, binned) => SayMoved($"{name} ({Words.Size(bytes)})", binned);
@@ -666,7 +667,7 @@ public partial class MainWindow : Window
         if (MapPage.IsVisible && MapPage.HandleKey(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true;
     }
 
-    private static void Launch(string file) => Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+    private static void Launch(string fileOrLink) => Process.Start(new ProcessStartInfo(fileOrLink) { UseShellExecute = true });
 
     private static T Item<T>(object sender) => (T)((FrameworkElement)sender).DataContext;
 }

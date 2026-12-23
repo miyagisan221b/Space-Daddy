@@ -58,6 +58,11 @@ public class RecycleBinTests
         Assert.InRange(BinLimit.Of(Environment.SystemDirectory), 0, new DriveInfo(root).TotalSize);
     }
 
+    // These get handed to Windows to open, so they must be web pages and nothing else.
+    [Fact]
+    public void Credits_only_link_to_web_pages() =>
+        Assert.All(new[] { Credits.Site, Credits.Coffee }.Where(l => l.Length > 0), l => Assert.Equal(Uri.UriSchemeHttps, new Uri(l).Scheme));
+
     [Fact]
     public async Task Undo_never_replaces_something_newer()
     {

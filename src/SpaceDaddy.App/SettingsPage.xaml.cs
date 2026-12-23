@@ -12,6 +12,11 @@ public partial class SettingsPage : UserControl
     {
         InitializeComponent();
         AboutText.Text = $"Space Daddy {typeof(SettingsPage).Assembly.GetName().Version?.ToString(2)}. Everything stays on this PC. It never goes online.";
+        MakerText.Text = $"Made by {Credits.Maker}";
+        RolesText.Text = string.Join(Environment.NewLine, Credits.Roles);
+        SiteButton.Content = $"Visit {Credits.Maker}";
+        CoffeeButton.Visibility = Credits.Coffee.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ThanksText.Text = Credits.Coffee.Length > 0 ? "Space Daddy is free. If it helped, a coffee is a lovely way to say thanks. Links open in your browser." : "Space Daddy is free. The link opens in your browser.";
     }
 
     public Settings Current { get; set; } = new([], []);
@@ -27,6 +32,8 @@ public partial class SettingsPage : UserControl
     public event Action? WarningsChanged;
 
     public event Action<string>? FileWanted;
+
+    public event Action<string>? LinkWanted;
 
     public void Show(Settings settings, IReadOnlyList<DriveChoice> drives)
     {
@@ -107,4 +114,8 @@ public partial class SettingsPage : UserControl
     private void OnOpenFile(object sender, RoutedEventArgs e) => FileWanted?.Invoke(Settings.File);
 
     private void OnOpenErrors(object sender, RoutedEventArgs e) => FileWanted?.Invoke(Trouble.File);
+
+    private void OnSite(object sender, RoutedEventArgs e) => LinkWanted?.Invoke(Credits.Site);
+
+    private void OnCoffee(object sender, RoutedEventArgs e) => LinkWanted?.Invoke(Credits.Coffee);
 }

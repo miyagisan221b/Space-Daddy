@@ -78,10 +78,25 @@
 
             <TextBlock Text="About" Style="{StaticResource Heading}" />
             <TextBlock x:Name="AboutText" Style="{StaticResource Quiet}" />
-            <StackPanel Orientation="Horizontal" Margin="0,12,0,20">
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                 <Button Content="Open the settings file" Click="OnOpenFile" />
                 <Button x:Name="ErrorsButton" Content="Open the error log" Click="OnOpenErrors" Margin="8,0,0,0" />
             </StackPanel>
+
+            <TextBlock Text="Credits" Style="{StaticResource Heading}" />
+            <Border Style="{StaticResource Card}" Margin="0,10,0,20">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="SiteButton" Click="OnSite" />
+                        <Button x:Name="CoffeeButton" Click="OnCoffee" Style="{DynamicResource Primary}" Padding="16,8" Margin="8,0,0,0" AutomationProperties.Name="Buy me a coffee"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEC32;" Style="{DynamicResource Glyph}" /><TextBlock Text="Buy me a coffee" /></StackPanel></Button>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock x:Name="MakerText" FontWeight="SemiBold" />
+                        <TextBlock x:Name="RolesText" Margin="0,6" LineHeight="22" />
+                        <TextBlock x:Name="ThanksText" Style="{StaticResource Quiet}" FontSize="13" TextWrapping="Wrap" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>
