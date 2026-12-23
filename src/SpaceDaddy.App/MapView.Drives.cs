@@ -13,6 +13,7 @@ public partial class MapView
 
     private bool _isOut;
     private bool _isListingDrives;
+    private RadioButton? _picture;
 
     /// <summary>How the drives look right now. Made-up drives give their own answer.</summary>
     public Func<IReadOnlyList<string>, IReadOnlyList<DriveLook>> LookAtDrives { get; set; } = Drives.LookAt;
@@ -77,6 +78,10 @@ public partial class MapView
         Galaxy.Visibility = !_isOut && GalaxyChoice.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (_isOut && !isList) Cosmos.Visibility = Visibility.Visible;
         else if (isList || !Cosmos.IsLeaving) Cosmos.Visibility = Visibility.Collapsed;
+        // Out here there's only one picture, so there's nothing to choose between but that and the list.
+        ChartChoice.Visibility = GalaxyChoice.Visibility = _isOut ? Visibility.Collapsed : Visibility.Visible;
+        UniverseChoice.Visibility = _isOut ? Visibility.Visible : Visibility.Collapsed;
+        UniverseChoice.IsChecked = !isList;
         // These look inside one drive.
         SearchBox.Visibility = ListKinds.Visibility = _isOut ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -114,6 +119,12 @@ public partial class MapView
         PickedPath.Text = ListChoice.IsChecked == true ? "Double-click one to go in."
             : "Bigger galaxy, bigger drive. The lit part is what's used. Scroll into one, or double-click it, to go in.";
         ShowButtons();
+    }
+
+    // Goes back to whichever picture you had, so that's the one you'll find inside a drive.
+    private void OnUniverse(object sender, RoutedEventArgs e)
+    {
+        if (ListChoice.IsChecked == true) (_picture ?? ChartChoice).IsChecked = true;
     }
 
     private void OnAllDrives(object sender, RoutedEventArgs e) => ShowAllDrives();

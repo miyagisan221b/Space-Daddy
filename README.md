@@ -30,7 +30,7 @@ The app isn't signed, so an antivirus may be suspicious of a fresh build.
 - **Explore:** find your way around a drive.
   - **Constellations:** the star chart above. The glowing sun is what you've picked, or the biggest thing there if you haven't picked anything.
   - **Galaxy:** folders as worlds you fly through. A ring means you can go in.
-  - **Your drives:** keep zooming out, from either picture, to see every drive as its own galaxy. A bigger galaxy is a bigger drive, and the lit part is what's used. Go into one and the edges of the sky take on its colour.
+  - **Universe:** keep zooming out, from either picture, to see every drive as its own galaxy. A bigger galaxy is a bigger drive, and the lit part is what's used. Go into one and the edges of the sky take on its colour.
   - **List:** folders at full width, with no picture.
   - **Beside the picture:** your folders, the biggest files, what grew, and the kinds of file taking up space.
 - **Overview:** one next step, how each drive is going, free space over time, and what grew in the last day, week or month.

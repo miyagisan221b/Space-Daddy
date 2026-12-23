@@ -46,6 +46,8 @@ Each check saves how many files it read, and the next one shows its progress aga
 
 ## All your drives
 
+The app calls this view Universe.
+
 - Sizes come straight from Windows, so a drive shows even if it has never been read.
 - Drives differ in size far more than would fit on a screen, so `CosmosView` evens them out. Bigger is still always bigger, but don't compare the areas.
 - A galaxy is lit from the middle out, and it goes by area: half full lights half of it. The list beside it has the exact numbers.

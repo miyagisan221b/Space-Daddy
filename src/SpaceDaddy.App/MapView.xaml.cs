@@ -754,6 +754,7 @@ public partial class MapView : UserControl
     private void OnView(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return;
+        if (sender != ListChoice) _picture = (RadioButton)sender;
         var isList = ListChoice.IsChecked == true;
         CrumbBar.Visibility = isList ? Visibility.Collapsed : Visibility.Visible;
         ShowLayers();

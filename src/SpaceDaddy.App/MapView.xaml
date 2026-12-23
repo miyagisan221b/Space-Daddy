@@ -33,12 +33,13 @@
         <!-- Behind everything, so worlds drift under the panels instead of being cut off by them. -->
         <local:GalaxyView x:Name="Galaxy" Grid.RowSpan="3" Grid.ColumnSpan="2" Margin="-24,-14,-24,-20" Visibility="Collapsed" ContextMenu="{StaticResource Actions}" AutomationProperties.Name="Galaxy" />
         <local:ChartView x:Name="Chart" Grid.RowSpan="3" Grid.ColumnSpan="2" Margin="-24,-14,-24,-20" ContextMenu="{StaticResource Actions}" AutomationProperties.Name="Star chart" />
-        <local:CosmosView x:Name="Cosmos" Grid.RowSpan="3" Grid.ColumnSpan="2" Margin="-24,-14,-24,-20" Visibility="Collapsed" ContextMenu="{StaticResource Actions}" AutomationProperties.Name="Your drives" />
+        <local:CosmosView x:Name="Cosmos" Grid.RowSpan="3" Grid.ColumnSpan="2" Margin="-24,-14,-24,-20" Visibility="Collapsed" ContextMenu="{StaticResource Actions}" AutomationProperties.Name="Universe" />
         <TextBlock x:Name="EmptyText" Grid.Row="1" Grid.Column="1" Style="{StaticResource Quiet}" FontSize="18" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
 
         <DockPanel x:Name="TopBar" Grid.ColumnSpan="2" Margin="0,0,0,12" LastChildFill="False" SizeChanged="OnPanelSize">
             <Border DockPanel.Dock="Right" VerticalAlignment="Center" CornerRadius="12" Padding="4" Margin="12,0,0,0" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
                 <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="UniverseChoice" Content="Universe" GroupName="Universe" Style="{StaticResource Choice}" Visibility="Collapsed" Checked="OnUniverse" />
                     <RadioButton x:Name="ChartChoice" Content="Constellations" GroupName="View" IsChecked="True" Style="{StaticResource Choice}" Checked="OnView" />
                     <RadioButton x:Name="GalaxyChoice" Content="Galaxy" GroupName="View" Style="{StaticResource Choice}" Checked="OnView" />
                     <RadioButton x:Name="ListChoice" Content="List" GroupName="View" Style="{StaticResource Choice}" Margin="0" Checked="OnView" />
