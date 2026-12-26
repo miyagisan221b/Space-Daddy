@@ -166,7 +166,7 @@ public static class OtherRecorder
         return ([.. lines.Select(VitalsStore.Read).OfType<Stretch>().Where(m => since is null || m.Start > since)], lines.Contains(Fine));
     }
 
-    internal static string InstallScript() => Places + Install.ReplaceLineEndings("\n")
+    internal static string InstallScript() => (Places + Install).ReplaceLineEndings("\n")
         .Replace("SCRIPT\n", Script.Replace("HEADER", VitalsStore.Header).Replace("HOLDS", $"{HoldsDays}").ReplaceLineEndings("\n") + "\n").Replace("SERVICE\n", Service.ReplaceLineEndings("\n") + "\n");
 
     private static async Task<string> RunAsync(string pc, string script, CancellationToken cancel)
