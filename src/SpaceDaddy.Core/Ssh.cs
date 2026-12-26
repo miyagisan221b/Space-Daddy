@@ -10,6 +10,8 @@ public sealed class OtherPcException(string message, bool isOff = false) : IOExc
     public bool IsOff { get; } = isOff;
 
     public static OtherPcException NoAnswer(string pc) => new($"{pc} isn't answering. It may be off or asleep.", true);
+
+    public static OtherPcException NotLinux(string pc) => new($"{pc} answered, but not the way a Linux PC does. Only Linux PCs work for now.");
 }
 
 /// <summary>

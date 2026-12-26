@@ -65,7 +65,7 @@ public static partial class OtherPc
             var command = $"LC_ALL=C df -B1 --output=size,used,avail,target {string.Join(' ', NotDrives.Select(t => "-x " + t))} 2>/dev/null";
             var said = await Ssh.AskAsync(pc, command, (answer, stop) => new StreamReader(answer).ReadToEndAsync(stop), limit.Token).ConfigureAwait(false);
             var drives = ReadDrives(pc, said);
-            return drives.Count > 0 ? drives : throw new OtherPcException($"{pc} answered, but not the way a Linux PC does. Only Linux PCs work for now.");
+            return drives.Count > 0 ? drives : throw OtherPcException.NotLinux(pc);
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
         {
@@ -91,6 +91,9 @@ public static partial class OtherPc
         var command = $@"printf '{Hello}\0'; LC_ALL=C find {Quoted(PathThere(root))} -xdev {wanted} 2>/dev/null; printf '{Done}\0'";
         return Task.Run(() => Ssh.AskAsync(NameOf(root), command, (answer, stop) => ReadListAsync(root, answer, progress, stop), cancel), cancel);
     }
+
+    /// <summary>Runs a script the same way whichever shell that PC normally uses.</summary>
+    internal static string InPlainShell(string script) => $"sh -c {Quoted(script.ReplaceLineEndings("\n"))}";
 
     private static string Quoted(string path) => $"'{path.Replace("'", @"'\''")}'";
 
