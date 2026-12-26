@@ -12,6 +12,7 @@
             <MenuItem Header="Show in Explorer" Tag="Explorer" Click="OnExplorer" />
             <MenuItem Header="Copy path" Click="OnCopy" />
             <MenuItem Header="Rescan this" Tag="Rescan" Click="OnRescanPicked" />
+            <MenuItem Header="Ask what to clean up" Tag="Ask" />
             <Separator />
             <MenuItem Header="Only keep recent things in here" Tag="Rule" Click="OnRule" />
             <MenuItem Header="Move to Recycle Bin" Tag="Bin" InputGestureText="Delete" Click="OnBin" />
@@ -143,6 +144,7 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="GoInButton" Click="OnGoIn" Margin="0,0,8,0" AutomationProperties.Name="Go in"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A3;" Style="{StaticResource Glyph}" /><TextBlock Text="Go in" /></StackPanel></Button>
                     <Button x:Name="ExplorerButton" Click="OnExplorer" Margin="0,0,8,0" AutomationProperties.Name="Show in Explorer"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" /><TextBlock Text="Show in Explorer" /></StackPanel></Button>
+                    <Button x:Name="AskButton" Click="OnAskAi" Margin="0,0,8,0" ToolTip="Ask an AI on this PC what could be cleaned up here. It only looks" AutomationProperties.Name="Ask AI what to clean up"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEA80;" Style="{StaticResource Glyph}" /><TextBlock Text="Ask AI" /></StackPanel></Button>
                     <Button x:Name="BinButton" Click="OnBin" Margin="0,0,8,0" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Move to Recycle Bin"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" /><TextBlock Text="Move to Recycle Bin" /></StackPanel></Button>
                     <Button x:Name="EraseButton" Click="OnErase" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Delete for good"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" Style="{StaticResource Glyph}" FontSize="12" /><TextBlock Text="Delete for good" /></StackPanel></Button>
                 </StackPanel>

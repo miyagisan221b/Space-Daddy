@@ -54,6 +54,14 @@ Each check saves how many files it read, and the next one shows its progress aga
 - The same folder always gets the same shape, so you come to know it by sight.
 - **`Nebula`** paints the clouds once and keeps them as pictures. Drawing a frame is then cheap. There are three shapes, and none may be much thicker than the others, or some folders shout.
 
+## Asking an AI
+
+- **`Advice`** writes a brief to a file and starts the tool in its own window. The app never hears the answer, so there's nothing to parse and no key to keep.
+- **The path of what you picked stays off the command line where it can.** The first message only names the brief. Claude and Agy also get `--add-dir`, so they don't ask about every folder. A tool that npm installed is a script run by `cmd`, which acts on characters like `&`, so it doesn't get that.
+- **Every tool starts in its look-only mode:** `plan` for Claude and Agy, a `read-only` sandbox for Codex. A file's name can say anything, including "delete everything", so the brief says names are data, and the mode is there in case that isn't enough.
+- No model is passed, so each uses its own default.
+- They all start in one folder, because each asks whether you trust a folder the first time it sees it.
+
 ## The galaxy
 
 - Every folder is a circle of radius 1 in its own coordinates (`StarSystem`), so you can zoom from a whole drive to one file without losing precision.

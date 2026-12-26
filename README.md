@@ -9,7 +9,7 @@ See what is filling your disks, what grew overnight, and what is safe to clear. 
 - **It remembers.** A nightly check notes folder sizes, so it can tell you what grew and show your free space over time.
 - **It's careful.** Things go to the Recycle Bin unless you choose **Delete for good**, and never without you pressing a button.
 - **It never makes you wait.** Reading and deleting happen in the background, so you can keep looking around.
-- **It's private.** Everything stays on your PC. The app never goes online, and only talks to [other PCs you add](#drives-on-other-pcs).
+- **It's private.** Everything stays on your PC. The app never goes online, and only talks to [other PCs you add](#drives-on-other-pcs). The one exception is yours to press: [Ask AI](#ask-ai-what-to-clean-up).
 
 ## Install
 
@@ -57,7 +57,7 @@ Sizes update by themselves while you look at a drive. That covers changes since 
 | Double-click | Go into a folder |
 | Scroll | Zoom. Keep going to enter a folder or leave it, all the way out to your drives |
 | Drag | Move around |
-| Right-click | Go in, show in Explorer, copy the path, rescan, set a rule, move to the Recycle Bin, or delete for good |
+| Right-click | Go in, show in Explorer, copy the path, rescan, ask an AI what to clean up, set a rule, move to the Recycle Bin, or delete for good |
 | Backspace | Go up a folder. From the top of a drive, it shows all your drives, or the ones on that PC first if you have several |
 | Left and right arrows, in the folder list | Close and open a folder |
 | Alt+Left and Alt+Right, or the mouse side buttons | Go back and forward |
@@ -96,6 +96,20 @@ They work like your other drives, with a few differences:
 - **"Can't be read"** is space your login on that PC can't see.
 
 Nothing is installed on the other PC, and Space Daddy never asks for a password.
+
+## Ask AI what to clean up
+
+Not sure what's safe to clear? If you have [Claude Code](https://claude.com/claude-code), [Codex](https://openai.com/codex/) or Agy (Antigravity CLI) on your PC, one of them can take a look.
+
+1. In Explore, pick a constellation, a star, a file or a folder. You can pick several in the list. With nothing picked, it's about the folder you're in.
+2. Press **Ask AI**, or right-click and choose **Ask what to clean up**, then pick which one.
+
+It opens in its own window with the names and sizes Space Daddy already knows, and suggests what to clear, what to keep, and why. You can carry on talking to it there.
+
+- **It starts in its look-only mode.** Nothing is cleared unless you tell it to in that window, or do it yourself in Space Daddy.
+- **What it looks at goes to the company that makes it,** the same as when you use it by itself. That's the names and sizes, and anything in a file it opens.
+- It uses your own account there, and whichever model you've set.
+- The first time, it may ask whether you trust the folder it starts in. That's where Space Daddy leaves the question: `%LOCALAPPDATA%\Space Daddy\advice`. Each one is cleared after a week.
 
 ## Rules
 

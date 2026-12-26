@@ -596,6 +596,7 @@ public partial class MapView : UserControl
 
     private void ShowButtons()
     {
+        AskButton.IsEnabled = CanAsk;
         GoInButton.IsEnabled = _isOut ? _picked is not null : _picked?.Folder is { HasInside: true };
         ExplorerButton.IsEnabled = _picked?.Path is { } shown && !OtherPc.Is(shown);
         BinButton.IsEnabled = EraseButton.IsEnabled = Movable.Count > 0;
@@ -910,7 +911,10 @@ public partial class MapView : UserControl
     private void OnActions(object sender, RoutedEventArgs e)
     {
         foreach (var item in ((ContextMenu)sender).Items.OfType<MenuItem>())
-            item.IsEnabled = item.Tag switch { "Rule" => RuleFolder is not null, "GoIn" => GoInButton.IsEnabled, "Explorer" => ExplorerButton.IsEnabled, "Bin" => BinButton.IsEnabled, "Rescan" => !IsMany && !IsBeingRead(_isOut ? _picked?.Path : Root), _ => true };
+        {
+            if (item.Tag is "Ask") FillAsk(item);
+            item.IsEnabled = item.Tag switch { "Ask" => CanAsk, "Rule" => RuleFolder is not null, "GoIn" => GoInButton.IsEnabled, "Explorer" => ExplorerButton.IsEnabled, "Bin" => BinButton.IsEnabled, "Rescan" => !IsMany && !IsBeingRead(_isOut ? _picked?.Path : Root), _ => true };
+        }
     }
 
     private void OnRule(object sender, RoutedEventArgs e)
