@@ -56,7 +56,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <Grid Width="36" Height="36" Margin="0,0,9,0">
                                     <local:Gauge Percent="{Binding UsedPercent}" Colour="{Binding Colour}" />
-                                    <TextBlock Text="{Binding Letter}" Foreground="{Binding Colour}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Letter}" Foreground="{Binding Colour}" FontFamily="Segoe UI Variable Text, Segoe UI, Segoe Fluent Icons, Segoe MDL2 Assets" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Grid>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
@@ -98,6 +98,13 @@
                             <Setter Property="AutomationProperties.Name" Value="{Binding Spoken}" />
                         </Style>
                     </ListBox.ItemContainerStyle>
+                    <ListBox.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate><TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Margin="8,8,0,6" /></DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListBox.GroupStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="{x:Type local:FolderRow}">
                             <DockPanel Margin="{Binding Indent}">
@@ -149,7 +156,7 @@
         <Border x:Name="CrumbBar" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,0,0,0" CornerRadius="12" Padding="4" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
             <DockPanel>
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Top">
-                <Button Content="Your drives" Click="OnAllDrives" Padding="9,5" BorderThickness="0" Background="Transparent" />
+                <Button x:Name="AllDrivesButton" Content="Your drives" Click="OnAllDrives" Padding="9,5" BorderThickness="0" Background="Transparent" />
                 <TextBlock Text="›" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="1,0" />
             </StackPanel>
             <ItemsControl x:Name="Crumbs" Focusable="False">

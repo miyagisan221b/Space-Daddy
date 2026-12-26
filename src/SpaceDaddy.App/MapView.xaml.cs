@@ -11,16 +11,15 @@ using SpaceDaddy.Core;
 
 namespace SpaceDaddy.App;
 
+/// <summary>A button along the top for a drive, or for a whole PC.</summary>
 public sealed record DriveChip(string Root, string Letter, string Name, string FreeText, double UsedPercent, Brush Colour, Brush FreeColour, bool IsHere)
 {
     public string Spoken => $"{Name}: {FreeText}";
 }
 
 /// <summary>One step of the path to where you are.</summary>
-public sealed record Crumb(FolderNode Folder)
-{
-    public string Name => OtherPc.Is(Folder.Name) ? Words.Letter(Folder.Name) : Folder.Name;
-}
+/// <param name="Folder">Null when this step is a whole PC.</param>
+public sealed record Crumb(string Name, FolderNode? Folder, string? Pc);
 
 public partial class MapView : UserControl
 {
@@ -64,7 +63,7 @@ public partial class MapView : UserControl
             map.Picked += Pick;
             map.Opened += Open;
             map.Arrived += folder => Visit(folder);
-            map.LeftDrive += ShowAllDrives;
+            map.LeftDrive += LeaveDrive;
             map.Hovered += OnMapHover;
             map.Rushing += amount => Rushing?.Invoke(amount);
         }
@@ -321,10 +320,6 @@ public partial class MapView : UserControl
         if (Root is not null && _drives.TryGetValue(Root, out var drive) && drive.Check != _listed) FillList();
         Pick(pick);
         if (pick is null) Reveal(node);
-
-        var trail = new List<FolderNode>();
-        for (var n = node; n is not null; n = n.Above) trail.Insert(0, n);
-        Crumbs.ItemsSource = trail.Select(f => new Crumb(f)).ToList();
         ShowSteps();
         ShowRescan();
         ShowChips();
@@ -334,7 +329,7 @@ public partial class MapView : UserControl
     {
         BackButton.IsEnabled = _back.Count > 0;
         ForwardButton.IsEnabled = _forward.Count > 0;
-        UpButton.IsEnabled = !_isOut && _here is not null;
+        UpButton.IsEnabled = _isOut ? _pc is not null : _here is not null;
     }
 
     private void ShowRescan()
@@ -348,10 +343,20 @@ public partial class MapView : UserControl
     public void ShowChips()
     {
         var looks = LookAtDrives(_roots);
-        var chips = looks.Select(d => new DriveChip(d.Root, OtherPc.Is(d.Root) ? OtherPc.NameOf(d.Root)[..1].ToUpperInvariant() : d.Root[..1], OtherPc.Is(d.Root) ? Words.Letter(d.Root) : $"Drive {d.Root[..1]}", IsBeingRead(d.Root) ? "Reading now" : d.IsAway ? "Not answering" : $"{Words.Size(d.Free)} free", d.UsedPercent, Palette.OfDrive(d.Root),
-            d.UsedPercent > 95 ? Palette.Act : d.UsedPercent > 88 ? Palette.Watch : Palette.Quiet, !_isOut && d.Root.Equals(Root, StringComparison.OrdinalIgnoreCase))).ToList();
+        // This PC comes first, and the rest keep the order of the list.
+        _pcs = [.. looks.Select(d => Pc.Of(d.Root)).Distinct().OrderBy(pc => pc != Pc.This)];
+        looks = [.. looks.OrderBy(d => Array.IndexOf(_pcs, Pc.Of(d.Root)))];
+        // Its last drive went, or it's the only one left.
+        if (_isOut && _pc is not null && (!HasPcs || !_pcs.Contains(_pc)))
+        {
+            _pc = null;
+            Cosmos.GoTo(null);
+            ShowSteps();
+        }
+        var chips = ChipsFor(looks);
         // Making them again for nothing would take the keyboard focus away.
         if (DriveChips.ItemsSource is not List<DriveChip> shown || !shown.SequenceEqual(chips)) DriveChips.ItemsSource = chips;
+        ShowTrail();
         if (_isOut) ShowDrives(looks);
     }
 
@@ -367,18 +372,18 @@ public partial class MapView : UserControl
 
     private void GoUp()
     {
-        if (_isOut) return;
-        if (_here?.Above is { } above) Visit(above);
-        else ShowAllDrives();
+        if (_isOut) ShowAllDrives();
+        else if (_here?.Above is { } above) Visit(above);
+        else LeaveDrive();
     }
 
     private void Step(Stack<string> from, Stack<string> to)
     {
-        if (_here is null || !from.TryPop(out var path)) return;
-        if (path == Everywhere)
+        if (!from.TryPop(out var path)) return;
+        if (path == Everywhere || path.StartsWith(InPc, StringComparison.Ordinal))
         {
             to.Push(WhereNow);
-            ComeOut();
+            ComeOut(path == Everywhere ? null : path[InPc.Length..]);
             return;
         }
         if (!_drives.TryGetValue(Path.GetPathRoot(path) ?? path, out var drive)) return;
@@ -582,10 +587,10 @@ public partial class MapView : UserControl
             DescribeDrives();
             return;
         }
-        PickedName.Text = spot is not null ? $"{spot.Name}  {Words.Size(spot.Bytes)}"
+        PickedName.Text = spot is not null ? $"{spot.Name}{(_isOut && HasPcs && OtherPc.Is(spot.Path) ? $" on {OtherPc.NameOf(spot.Path!)}" : "")}  {Words.Size(spot.Bytes)}"
             : _here is null ? "" : $"{(_here.Parent is null ? Words.Letter(_here.Name) : _here.Name)}  {Words.Size(_here.TotalBytes)}";
         PickedPath.Text = spot is null ? _here is null || Root is null || !_drives.TryGetValue(Root, out var drive) ? "" : $"{Freshness(drive.Check)} {(ListChoice.IsChecked == true ? "Open folders with the arrows. Hold Ctrl to pick several." : $"Bigger {(Map == Chart ? "star" : "world")}, more space. Scroll to zoom, drag to move, double-click to go in.")}"
-            : _isOut ? spot.Where : spot.Path is { } at ? Words.Place(at) : (spot.Where.Length > 0 ? spot.Where : "Too small to list one by one");
+            : _isOut ? spot.IsAway ? $"Its PC isn't answering. {spot.Where}" : spot.Where : spot.Path is { } at ? Words.Place(at) : (spot.Where.Length > 0 ? spot.Where : "Too small to list one by one");
         ShowButtons();
     }
 
@@ -777,10 +782,17 @@ public partial class MapView : UserControl
     private void OnDriveChip(object sender, RoutedEventArgs e)
     {
         // Drawing the chip for the current drive ticks it too.
-        if (((FrameworkElement)sender).DataContext is DriveChip { IsHere: false } chip) GoToAsync(chip.Root).Go();
+        if (((FrameworkElement)sender).DataContext is not DriveChip { IsHere: false } chip) return;
+        if (chip.Root.StartsWith(InPc, StringComparison.Ordinal)) ShowPc(chip.Root[InPc.Length..]);
+        else GoToAsync(chip.Root).Go();
     }
 
-    private void OnCrumb(object sender, RoutedEventArgs e) => Visit(((Crumb)((FrameworkElement)sender).DataContext).Folder);
+    private void OnCrumb(object sender, RoutedEventArgs e)
+    {
+        var crumb = (Crumb)((FrameworkElement)sender).DataContext;
+        if (crumb.Folder is { } folder) Visit(folder);
+        else ShowPc(crumb.Pc!);
+    }
 
     private void OnView(object sender, RoutedEventArgs e)
     {

@@ -6,7 +6,7 @@ For anyone changing the code. To use the app, see the [README](../README.md).
 
 | Folder | What it holds |
 |---|---|
-| `src/SpaceDaddy.Core` | Scanning, saved checks, growth, forecasts, rules and the chart's layout maths. It has no windows in it, so it's easy to test |
+| `src/SpaceDaddy.Core` | Scanning, saved checks, growth, forecasts, rules and the layout maths. It has no windows in it, so it's easy to test |
 | `src/SpaceDaddy.App` | The WPF app. `SpaceDaddy.exe --watch` is the nightly check |
 | `tests/SpaceDaddy.Tests` | All the tests |
 | `tools/SpaceDaddy.Preview` | Draws the app to picture files, using a made-up drive |
@@ -67,6 +67,9 @@ The app calls this view Universe.
 - Drives differ in size far more than would fit on a screen, so `CosmosView` evens them out. Bigger is still always bigger, but don't compare the areas.
 - A galaxy is lit from the middle out, and it goes by area: half full lights half of it. The list beside it has the exact numbers.
 - A whole drive can't be moved or deleted from here.
+- **With several PCs there's a step in between:** all the PCs, then one PC, then a drive. `MapView` keeps the PC in `_pc`, and Back and Forward remember it as `pc:` and its name. With only this PC, none of that shows.
+- `RingLayout` huddles each PC's drives into a circle, then finds room for the circles. `CosmosView.Surround` looks for the biggest scale that fits, and uses the same one for every PC so drives can be compared. When space is tight, a drive's name only shows when you point at it.
+- Rings are told apart by their name plates, not by colour. White is this PC and dashed is a PC that isn't answering.
 - Inside a drive, the edges of the sky and the chart's outer ring take the drive's colour (`StarField.TintAsync`). The middle stays plain, so it never mixes with the folders. Folders never take the drive's colour, because their own colours tell them apart and match the list. No drive is gold, which marks what you've picked.
 
 ## Choices worth keeping

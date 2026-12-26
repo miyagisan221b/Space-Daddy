@@ -37,7 +37,7 @@ It builds the app, installs it for you only, and adds it to the Start menu. Run 
 - **Explore:** find your way around a drive.
   - **Constellations:** the star chart above. The glowing sun is what you've picked, or the biggest thing there if you haven't picked anything.
   - **Galaxy:** folders as worlds you fly through. A ring means you can go in.
-  - **Universe:** keep zooming out, from either picture, to see every drive as its own galaxy. A bigger galaxy is a bigger drive, and the lit part is what's used. Go into one and the edges of the sky take on its colour.
+  - **Universe:** keep zooming out, from either picture, to see every drive as its own galaxy. A bigger galaxy is a bigger drive, and the lit part is what's used. Go into one and the edges of the sky take on its colour. With drives on [other PCs](#drives-on-other-pcs) too, each PC gets a ring round its drives.
   - **List:** folders at full width, with no picture.
   - **Beside the picture:** your folders, the biggest files, what grew, and the kinds of file taking up space.
 - **Overview:** one next step, how each drive is going, free space over time, and what grew in the last day, week or month.
@@ -58,7 +58,7 @@ Sizes update by themselves while you look at a drive. That covers changes since 
 | Scroll | Zoom. Keep going to enter a folder or leave it, all the way out to your drives |
 | Drag | Move around |
 | Right-click | Go in, show in Explorer, copy the path, rescan, set a rule, move to the Recycle Bin, or delete for good |
-| Backspace | Go up a folder. From the top of a drive, it shows all your drives |
+| Backspace | Go up a folder. From the top of a drive, it shows all your drives, or the ones on that PC first if you have several |
 | Left and right arrows, in the folder list | Close and open a folder |
 | Alt+Left and Alt+Right, or the mouse side buttons | Go back and forward |
 | Ctrl+F | Find a folder or big file on this drive |
@@ -76,6 +76,8 @@ It opens where you left off: same place on screen, same picture, same folder. Op
 
 ![All the drives, each one a galaxy](docs/drives.png)
 
+![Drives on four PCs, with a ring round each PC. One of the PCs is off](docs/pcs.png)
+
 ## Drives on other PCs
 
 You can look at drives in a Linux PC too, such as a home server. This needs SSH to be working already: typing `ssh` and the PC's name in a terminal has to get you in without a password.
@@ -83,6 +85,8 @@ You can look at drives in a Linux PC too, such as a home server. This needs SSH 
 1. In Explore, press **+** and choose **On another PC**.
 2. Type the PC's name, or pick one from the list. The list comes from your SSH settings.
 3. Press **Find its drives**, then tick the ones you want.
+
+Zoom all the way out to see every PC. Each one has a ring round its drives, and yours is the bright one. Click a PC's name to see just its drives, or double-click a drive to go straight in. A dashed ring means that PC isn't answering.
 
 They work like your other drives, with a few differences:
 

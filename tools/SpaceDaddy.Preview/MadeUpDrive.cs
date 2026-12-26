@@ -35,6 +35,12 @@ internal static class MadeUpDrive
         Look(@"C:\", "Windows", 890, 118), Look(@"D:\", "Games", 1980, 1230), Look(@"E:\", "Photos", 512, 41), Look(@"V:\", "Backups", 7400, 2900),
     ];
 
+    /// <summary>The same drives, with three more PCs. One of them is off.</summary>
+    public static DriveLook[] LooksWithPcs { get; } =
+    [
+        .. Looks, Look(@"\\attic-pc\:", "", 480, 210), Look(@"\\attic-pc\:data", "", 3700, 900), Look(@"\\studio\:", "", 1900, 760), Look(@"\\media-box\:", "", 930, 340) with { IsAway = true },
+    ];
+
     private static DriveLook Look(string root, string label, double total, double free) => new(root, label, (long)(total * GB), (long)(free * GB));
 
     private static Snapshot MakeCheck()

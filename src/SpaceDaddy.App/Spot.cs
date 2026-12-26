@@ -13,6 +13,9 @@ public sealed record Spot(string Name, long Bytes, double Percent, double Hue, F
     public string SizeText { get; init; } = Words.Size(Bytes);
     public string Where { get; init; } = "";
 
+    /// <summary>A drive on a PC that isn't answering, so this is how it was last time.</summary>
+    public bool IsAway { get; init; }
+
     /// <summary>Set when this stands for a kind of file, not one thing on the disk.</summary>
     public string? Kind { get; init; }
     public string Spoken => $"{Name}, {SizeText}{(Folder is null ? "" : ", folder")}";

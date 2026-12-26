@@ -68,6 +68,9 @@ async Task DrawAsync()
     Save("galaxy");
     map.ShowAllDrives();
     Save("drives");
+    map.LookAtDrives = _ => MadeUpDrive.LooksWithPcs;
+    map.ShowChips();
+    Save("pcs");
 
     void Lay()
     {

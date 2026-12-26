@@ -29,6 +29,9 @@ public static class Words
     public static string Letter(string drive) => !OtherPc.Is(drive) ? drive[..2]
         : OtherPc.PathThere(drive) is { Length: > 1 } folder ? $"{OtherPc.NameOf(drive)} {folder}" : OtherPc.NameOf(drive);
 
+    /// <summary>The same, when it's already clear which PC it's in: "C:", "/data" or "Main drive".</summary>
+    public static string Short(string drive) => !OtherPc.Is(drive) ? drive[..2] : OtherPc.PathThere(drive) is { Length: > 1 } folder ? folder : "Main drive";
+
     /// <summary>A path the way people would write it.</summary>
     public static string Place(string path) => OtherPc.Is(path) ? $"{OtherPc.PathThere(path)} on {OtherPc.NameOf(path)}" : path;
 

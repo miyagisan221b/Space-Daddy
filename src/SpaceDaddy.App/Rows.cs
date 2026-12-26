@@ -91,12 +91,15 @@ public sealed class FolderRow(Spot spot, int depth = 0, bool canOpen = false, bo
 
     public Spot Spot { get; private set; } = spot;
     public int Depth { get; } = depth;
+
+    /// <summary>The heading it goes under: the PC it's in, when there are several.</summary>
+    public string Group { get; init; } = "";
     public bool CanOpen { get; private set; } = canOpen;
     public Thickness Indent => new(18 * Depth, 0, 0, 0);
     public double Share => Math.Clamp(Spot.Percent / 100, 0.004, 1);
     public string PercentText => Spot.Percent < 1 ? "under 1%" : $"{Spot.Percent:0}%";
     public string Arrow => !CanOpen ? "" : IsOpen ? "\uE70D" : "\uE76C";
-    public string Spoken => $"{Spot.Spoken}{(CanOpen ? IsOpen ? ", open" : ", closed" : "")}";
+    public string Spoken => $"{Spot.Spoken}{(Group.Length > 0 ? $", {Group}" : "")}{(CanOpen ? IsOpen ? ", open" : ", closed" : "")}";
 
     public bool IsOpen
     {
@@ -161,6 +164,7 @@ public static class Palette
     public static Brush Watch { get; } = Solid(Gold, 0.87, 0.64, 1);
     public static Brush Act { get; } = Solid(350, 0.9, 0.66, 1);
     public static Brush Rest { get; } = Solid(220, 0.12, 0.5, 1);
+    public static Brush Bright { get; } = Solid(214, 0.75, 0.93, 1);
     public static Brush Quiet { get; } = Solid(219, 0.25, 0.71, 1);
 
     public static double HueOf(string drive) => OtherPc.Is(drive) ? OtherHue(drive) : char.ToUpperInvariant(drive.FirstOrDefault('C')) switch
