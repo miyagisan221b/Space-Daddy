@@ -147,8 +147,7 @@ public static class LastSeen
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
-            // Only costs a time on the screen.
-            Trouble.Write(e);
+            // Only costs a time on the screen, and the next save puts it right.
             return [];
         }
     }
