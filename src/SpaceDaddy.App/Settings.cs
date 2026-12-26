@@ -20,6 +20,9 @@ public sealed record Settings(string[] Drives, KeepRule[] Rules, int LowGB = For
 
     public static string File { get; } = Path.Combine(Home, "settings.json");
 
+    /// <summary>What to do about CPU, GPU and memory.</summary>
+    public ReadingSettings Readings { get; init; } = new();
+
     public static SnapshotStore Snapshots { get; } = new(Path.Combine(Home, "snapshots"));
 
     /// <summary>Saves a check. False when it can't, most likely because the disk is full. What's on screen is still right.</summary>
@@ -40,19 +43,27 @@ public sealed record Settings(string[] Drives, KeepRule[] Rules, int LowGB = For
     public static Settings Load(string? file = null)
     {
         file ??= File;
-        if (System.IO.File.Exists(file) && JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(file), Json) is { } saved)
+        if (System.IO.File.Exists(file) && JsonSerializer.Deserialize<Settings>(Read(file), Json) is { } saved)
             return saved with
             {
                 Drives = [.. (saved.Drives ?? []).Select(SpaceDaddy.App.Drives.Tidied).OfType<string>().Distinct()],
                 Rules = saved.Rules ?? [],
                 LowGB = Math.Clamp(saved.LowGB, 1, MostGB),
                 GrewGB = Math.Clamp(saved.GrewGB, 1, MostGB),
+                Readings = (saved.Readings ?? new()).Tidied(),
             };
 
         // Very large drives are media stores: slow to read and not what fills up overnight.
         var fresh = new Settings([.. DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true } && d.TotalSize < MediaDriveSize).Select(d => d.Name)], []);
         fresh.Save(file);
         return fresh;
+    }
+
+    // The recorder reads this every minute, and mustn't stop the app from saving at that moment.
+    private static string Read(string file)
+    {
+        using var text = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return text.ReadToEnd();
     }
 
     public void Save(string? file = null)

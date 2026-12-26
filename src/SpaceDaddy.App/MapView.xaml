@@ -46,9 +46,35 @@
                     <RadioButton x:Name="ListChoice" Content="List" GroupName="View" Style="{StaticResource Choice}" Margin="0" Checked="OnView" />
                 </StackPanel>
             </Border>
+            <Border DockPanel.Dock="Right" VerticalAlignment="Center" CornerRadius="12" Padding="4" Margin="12,0,0,0" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="StorageChoice" Content="Storage" GroupName="About" IsChecked="True" Style="{StaticResource Choice}" Checked="OnAbout" ToolTip="What's taking up space" />
+                    <RadioButton x:Name="SystemChoice" Content="System" GroupName="About" Style="{StaticResource Choice}" Margin="0" Checked="OnAbout" ToolTip="How hard your PCs are working" />
+                </StackPanel>
+            </Border>
             <Border CornerRadius="14" Padding="4" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
             <DockPanel>
             <Button x:Name="AddDriveButton" DockPanel.Dock="Right" Style="{StaticResource Icon}" Content="&#xE710;" Click="OnAddDrive" VerticalAlignment="Center" Margin="2,0,4,0" ToolTip="Add a drive" AutomationProperties.Name="Add a drive" />
+            <Grid>
+            <ItemsControl x:Name="PcChips" Focusable="False" Visibility="Collapsed">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type local:PcVitals}">
+                        <RadioButton Style="{StaticResource Choice}" Padding="8,5,14,5" IsChecked="{Binding IsPicked, Mode=OneWay}" Click="OnPcChip" AutomationProperties.Name="{Binding Spoken}">
+                            <StackPanel Orientation="Horizontal">
+                                <Grid Width="36" Height="36" Margin="0,0,9,0" Opacity="{Binding Fade}">
+                                    <local:Gauge Percent="{Binding CpuPercent}" Colour="{Binding ChipColour}" />
+                                    <TextBlock Text="&#xE977;" Foreground="{Binding ChipColour}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Grid>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="{Binding ChipText}" Foreground="{Binding ChipInk}" FontSize="13" MinWidth="58" />
+                                </StackPanel>
+                            </StackPanel>
+                        </RadioButton>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <ItemsControl x:Name="DriveChips" Focusable="False">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
@@ -68,9 +94,12 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </Grid>
             </DockPanel>
             </Border>
         </DockPanel>
+
+        <local:SystemView x:Name="SystemPage" Grid.Row="1" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" />
 
         <Border x:Name="SidePanel" SizeChanged="OnPanelSize" Grid.Row="1" CornerRadius="16" Padding="14" BorderThickness="1" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
             <DockPanel>

@@ -1,6 +1,6 @@
 # Space Daddy
 
-See what is filling your disks, what grew overnight, and what is safe to clear. A small, calm Windows app.
+See what is filling your disks, what grew overnight, what is safe to clear, and how hard your PCs are working. A small, calm Windows app.
 
 ![A drive shown as a star chart. Each folder is a constellation, and its stars are the biggest things inside.](docs/star-chart.png)
 
@@ -40,9 +40,10 @@ It builds the app, installs it for you only, and adds it to the Start menu. Run 
   - **Universe:** keep zooming out, from either picture, to see every drive as its own galaxy. A bigger galaxy is a bigger drive, and the lit part is what's used. Go into one and the edges of the sky take on its colour. With drives on [other PCs](#drives-on-other-pcs) too, each PC gets a ring round its drives.
   - **List:** folders at full width, with no picture.
   - **Beside the picture:** your folders, the biggest files, what grew, and the kinds of file taking up space.
+  - **System:** how busy the CPU, GPU and memory are on [each of your PCs](#how-hard-your-pcs-are-working). **Storage** takes you back to where you were.
 - **Overview:** one next step, how each drive is going, free space over time, and what grew in the last day, week or month.
 - **Tidy:** folders older than [your rules](#rules) allow, and the rules themselves.
-- **Settings:** which drives to watch, the nightly check, and when to warn you.
+- **Settings:** which drives to watch, the nightly check, when to warn you, and what to keep about your PCs.
 
 To add a drive, press **+** next to your drives in Explore, or tick it in Settings. It can also show [drives on other PCs](#drives-on-other-pcs).
 
@@ -95,7 +96,35 @@ They work like your other drives, with a few differences:
 - **If the PC is off, you can still look around.** You see how it was at the last check.
 - **"Can't be read"** is space your login on that PC can't see.
 
-Nothing is installed on the other PC, and Space Daddy never asks for a password.
+Nothing is installed on the other PC, unless you ask Space Daddy to [keep its history](#keeping-history). It never asks for a password.
+
+## How hard your PCs are working
+
+In Explore, switch from **Storage** to **System**.
+
+![Four PCs as dials, with the details of one beside them](docs/system.png)
+
+- **Universe** shows each PC as a dial. The outer arc is the CPU, the middle one the GPU, and the inner one memory.
+- **List** puts them side by side. Click a heading to sort. PCs with nothing to compare are always last.
+- **Pick a PC** to see its charts for the last 10 minutes, day, week, month or year. **Top processes** shows what's using it.
+
+Readings change every 2 seconds, and stop when you leave this view or minimise the window. If a PC goes quiet, its last reading fades, and then it says **Offline** and when it was last seen. **N/A** means there's no way to read it. **Asleep** means a graphics card is saving power, and Space Daddy won't wake it.
+
+This PC works straight away. Other PCs need [SSH](#drives-on-other-pcs), a drive added here, and **Turn on** pressed once. They're only read, and nothing is installed.
+
+![The same PCs in a list](docs/system-list.png)
+
+### Keeping history
+
+Nothing is saved until you ask. Turn on **Keep history** for a PC in Settings, or from its charts.
+
+- **On this PC**, a small recorder starts when you sign in and carries on while Space Daddy is closed.
+- **On a Linux PC**, Space Daddy puts a small script in `~/.local/share/space-daddy` and starts it with the PC. It needs systemd, but no admin rights. It holds up to 30 days, so nothing is missed while this PC is off. Space Daddy collects from it every hour, and every minute while you're looking.
+- **Turning it off** stops the recorder and removes it. The history you already have stays.
+
+By default, each minute is kept for 30 days and each hour for a year. In Settings you can change both, keep them forever, or pick another folder. The files are plain CSV, so a spreadsheet can open them. If the folder is on a drive that isn't there, new history waits in the usual place and moves over later.
+
+Only CPU, GPU and memory are kept. What was running never is.
 
 ## Ask AI what to clean up
 
@@ -142,11 +171,19 @@ Everything you set is kept in `%LOCALAPPDATA%\Space Daddy\settings.json`. You ne
   ],
   "LowGB": 60,
   "GrewGB": 20,
-  "Notify": true
+  "Notify": true,
+  "Readings": {
+    "On": ["attic-pc"],
+    "Kept": ["attic-pc"],
+    "KeepsThisPc": true,
+    "Folder": null,
+    "MinuteDays": 30,
+    "HourDays": 365
+  }
 }
 ```
 
-Use two backslashes in paths. Drives of 8 TB or more are left out to begin with, because they can be slow to read. Network drives aren't listed in the app, but you can add one here if it has a drive letter. A drive in another PC looks like `"\\\\attic-pc\\:data"`, which means `/data` on `attic-pc`.
+Use two backslashes in paths. Drives of 8 TB or more are left out to begin with, because they can be slow to read. Network drives aren't listed in the app, but you can add one here if it has a drive letter. A drive in another PC looks like `"\\\\attic-pc\\:data"`, which means `/data` on `attic-pc`. In `Readings`, 0 days means forever, and no `Folder` means the usual one. To start or stop keeping a PC's history, use the app, because that also sets up or removes the recorder.
 
 ## What it will and won't do
 
@@ -174,9 +211,11 @@ The app shows a message and keeps running where it can. The details go in `%LOCA
 
 ## Uninstall
 
-If you used `SpaceDaddy-Setup.exe`, uninstall it from **Installed apps** in Windows Settings. That also removes the nightly check, and asks whether to delete your settings and scan history.
+If you keep the history of other PCs, turn that off in Settings first. Otherwise their recorders stay on them.
 
-If you used `install.ps1`, turn off the nightly check in Settings and close the app. Then, in PowerShell:
+If you used `SpaceDaddy-Setup.exe`, uninstall it from **Installed apps** in Windows Settings. That also removes the nightly check and this PC's recorder, and asks whether to delete your settings and scan history.
+
+If you used `install.ps1`, turn off the nightly check and **Keep history** in Settings, and close the app. Then, in PowerShell:
 
 ```powershell
 Remove-Item "$env:LOCALAPPDATA\Programs\Space Daddy" -Recurse

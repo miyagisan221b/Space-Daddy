@@ -6,29 +6,20 @@ namespace SpaceDaddy.Core;
 /// <summary>Reads how hard this PC is working, from the same counters Task Manager uses. It needs no admin rights.</summary>
 public sealed partial class LocalVitals : IDisposable
 {
-    private const uint AsDouble = 0x200;
-    private const uint NoCapAt100 = 0x8000;
-    private const uint MoreData = 0x800007D2;
-    private const uint NewData = 1;
-
     private readonly Lock _lock = new();
     private readonly IReadOnlyDictionary<string, string> _names = GraphicsCards.Names();
-    private nint _query;
+    private readonly Counters _counters = new();
     private readonly nint _cpu;
     private readonly nint _gpu;
 
     public LocalVitals()
     {
-        if (PdhOpenQuery(null, 0, out _query) != 0)
-        {
-            _query = 0;
-            return;
-        }
         // Utility is what Task Manager shows. Some virtual PCs don't have it.
-        if (PdhAddEnglishCounter(_query, @"\Processor Information(_Total)\% Processor Utility", 0, out _cpu) != 0 && PdhAddEnglishCounter(_query, @"\Processor(_Total)\% Processor Time", 0, out _cpu) != 0) _cpu = 0;
-        if (PdhAddEnglishCounter(_query, @"\GPU Engine(*)\Utilization Percentage", 0, out _gpu) != 0) _gpu = 0;
+        _cpu = _counters.Add(@"\Processor Information(_Total)\% Processor Utility");
+        if (_cpu == 0) _cpu = _counters.Add(@"\Processor(_Total)\% Processor Time");
+        _gpu = _counters.Add(@"\GPU Engine(*)\Utilization Percentage");
         // These measure what happened between two looks, so this is the first.
-        _ = PdhCollectQueryData(_query);
+        _counters.Collect();
     }
 
     /// <summary>How hard it has worked since the last time this was asked.</summary>
@@ -36,47 +27,17 @@ public sealed partial class LocalVitals : IDisposable
     {
         lock (_lock)
         {
-            var collected = _query != 0 && PdhCollectQueryData(_query) == 0;
+            var hasCounted = _counters.Collect();
             var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
             var hasMemory = GlobalMemoryStatusEx(ref memory);
-            return new(DateTimeOffset.Now, collected ? ReadCpu() : null, collected ? ReadGpus() : [],
+            return new(DateTimeOffset.Now, hasCounted && _counters.One(_cpu) is { } cpu ? Math.Clamp(cpu, 0, 100) : null, hasCounted ? AddUp(_counters.All(_gpu), _names) : [],
                 hasMemory ? (long)(memory.Total - memory.Free) : null, hasMemory ? (long)memory.Total : null);
         }
     }
 
     public void Dispose()
     {
-        lock (_lock)
-        {
-            if (_query != 0) _ = PdhCloseQuery(_query);
-            _query = 0;
-        }
-    }
-
-    private double? ReadCpu() => _cpu != 0 && PdhGetFormattedCounterValue(_cpu, AsDouble | NoCapAt100, 0, out var value) == 0 && value.Status <= NewData ? Math.Clamp(value.Number, 0, 100) : null;
-
-    private IReadOnlyList<GpuVitals> ReadGpus()
-    {
-        if (_gpu == 0) return [];
-        uint size = 0;
-        if (PdhGetFormattedCounterArray(_gpu, AsDouble | NoCapAt100, ref size, out _, 0) != MoreData) return [];
-        var buffer = Marshal.AllocHGlobal((int)size);
-        try
-        {
-            if (PdhGetFormattedCounterArray(_gpu, AsDouble | NoCapAt100, ref size, out var count, buffer) != 0) return [];
-            var engines = new List<(string, double)>((int)count);
-            var each = Marshal.SizeOf<NamedValue>();
-            for (var i = 0; i < count; i++)
-            {
-                var item = Marshal.PtrToStructure<NamedValue>(buffer + i * each);
-                engines.Add((Marshal.PtrToStringUni(item.Name) ?? "", item.Value.Status <= NewData ? item.Value.Number : 0));
-            }
-            return AddUp(engines, _names);
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
+        lock (_lock) _counters.Dispose();
     }
 
     /// <summary>
@@ -95,20 +56,6 @@ public sealed partial class LocalVitals : IDisposable
     private static partial Regex Engine();
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct CounterValue
-    {
-        public uint Status;
-        public double Number;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NamedValue
-    {
-        public nint Name;
-        public CounterValue Value;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
     private struct MemoryStatus
     {
         public uint Length;
@@ -121,24 +68,6 @@ public sealed partial class LocalVitals : IDisposable
         public ulong FreeVirtual;
         public ulong FreeExtendedVirtual;
     }
-
-    [LibraryImport("pdh.dll", EntryPoint = "PdhOpenQueryW", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial uint PdhOpenQuery(string? source, nint user, out nint query);
-
-    [LibraryImport("pdh.dll", EntryPoint = "PdhAddEnglishCounterW", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial uint PdhAddEnglishCounter(nint query, string path, nint user, out nint counter);
-
-    [LibraryImport("pdh.dll")]
-    private static partial uint PdhCollectQueryData(nint query);
-
-    [LibraryImport("pdh.dll")]
-    private static partial uint PdhGetFormattedCounterValue(nint counter, uint format, nint type, out CounterValue value);
-
-    [LibraryImport("pdh.dll", EntryPoint = "PdhGetFormattedCounterArrayW")]
-    private static partial uint PdhGetFormattedCounterArray(nint counter, uint format, ref uint size, out uint count, nint items);
-
-    [LibraryImport("pdh.dll")]
-    private static partial uint PdhCloseQuery(nint query);
 
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

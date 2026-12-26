@@ -51,16 +51,42 @@ Root: HKCU; Subkey: "Software\Classes\spacedaddy"; Flags: dontcreatekey uninsdel
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Open {#AppName}"; Flags: nowait postinstall skipifsilent
 
+; An update stops the recorder, so this starts it again.
+Filename: "{app}\{#AppExe}"; Parameters: "--record"; Flags: nowait; Check: HasRecorder
+
 [UninstallRun]
+; First, because a program that's running can't be removed.
+Filename: "{app}\{#AppExe}"; Parameters: "--stop-recording"; Check: HasRecorder; RunOnceId: "Recorder"
 ; The name has to match NightWatch.TaskName.
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /F /TN ""Space Daddy nightly check"""; Flags: runhidden; RunOnceId: "NightlyCheck"
 
 [Code]
+const
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  { Has to match Recorder.RunName. }
+  RunName = 'Space Daddy recorder';
+
+{ Older versions don't know the recorder's arguments and would open their window, so nothing is run without this. }
+function HasRecorder(): Boolean;
+begin
+  Result := RegValueExists(HKCU, RunKey, RunName);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  if HasRecorder() and FileExists(ExpandConstant('{app}\{#AppExe}')) then
+    Exec(ExpandConstant('{app}\{#AppExe}'), '--stop-recording', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
+end;
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
   Home: String;
 begin
   if Step <> usPostUninstall then Exit;
+  RegDeleteValue(HKCU, RunKey, RunName);
   Home := ExpandConstant('{localappdata}\Space Daddy');
   { A silent uninstall keeps them. }
   if DirExists(Home) and (SuppressibleMsgBox('Delete your settings and scan history too?' + #13#10#13#10 + 'Keep them if you might install Space Daddy again.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then

@@ -7,7 +7,7 @@ For anyone changing the code. To use the app, see the [README](../README.md).
 | Folder | What it holds |
 |---|---|
 | `src/SpaceDaddy.Core` | Scanning, saved checks, growth, forecasts, rules and the layout maths. It has no windows in it, so it's easy to test |
-| `src/SpaceDaddy.App` | The WPF app. `SpaceDaddy.exe --watch` is the nightly check |
+| `src/SpaceDaddy.App` | The WPF app. `SpaceDaddy.exe --watch` is the nightly check, and `--record` is the recorder |
 | `tests/SpaceDaddy.Tests` | All the tests |
 | `tools/SpaceDaddy.Preview` | Draws the app to picture files, using a made-up drive |
 
@@ -47,6 +47,26 @@ Each check saves how many files it read, and the next one shows its progress aga
 - **Half a list is never saved.** The list ends with a mark. If the mark is missing, the check is thrown away, or most of the drive would seem to have been cleared. A drive that isn't mounted is refused for the same reason: its folder is still there, only empty.
 - **Names are checked before they reach the command line** (`OtherPc.IsName`), so one can't turn into an SSH option.
 
+## How hard each PC is working
+
+The app calls this view System. `MapView.System.cs` swaps it in for everything about storage.
+
+- **`LocalVitals`** reads this PC through Windows' own performance counters. **`OtherVitals`** starts a small script over SSH that sends a line every 2 seconds, and ends when the connection does.
+- **`LiveVitals`** runs them all, but only while the view is on the screen. It's the only one that knows when to try again. **`PcVitals`** is one PC, with its last ten minutes and every word the screens say about it.
+- **Unknown is null all the way through**, and never 0. The screens say N/A, Asleep or Offline, and charts leave a gap.
+- **A graphics card must be left to sleep.** The script checks whether one is asleep before asking it anything. If one has nothing to do, it's left alone for 10 seconds, because asking all the time would keep it awake.
+- **The list sorts by the last 30 seconds**, so rows don't swap places on every reading.
+- **`Programs`** takes two looks a second apart and works out the rest. It only reads names, because a whole command line can have a password in it. Nothing about them is saved.
+- Dials are all the same size and stay where they are. The details stay open for the same reason.
+
+### History
+
+- **`VitalsStore`** keeps a CSV file a day for minutes and one a month for hours, in a folder for each PC. Each line has the average and the peak, because an average hides a short burst. It only ever deletes files named the way it names them.
+- **`VitalsHistory`** adds the usual folder as a fallback, for when the chosen one can't be reached.
+- **`Recorder`** is the app with no window, started by the `Run` key in the registry. The app starts it again if it should be running and isn't. It's found and stopped by a named event, so nothing has to be killed.
+- **`OtherRecorder`** is the one thing the app ever puts on another PC, and always asks first. It's a script and a systemd user service. It turns on "linger", so it keeps running when nobody is signed in there, and only turns that off again if it was the one to turn it on.
+- **Half an answer is never kept.** What a recorder sends ends with a mark. Without it, the missing minutes would never be asked for again.
+
 ## The star chart
 
 - **`ChartLayout.Spread`** places the constellations so that none overlap, and says so when they can't fit.
@@ -82,7 +102,7 @@ The app calls this view Universe.
 
 ## Choices worth keeping
 
-- **Calm first.** Nothing moves unless you move it, or something in the folder you're looking at changes by more than 2% of it. There's one next step on Overview and one notification a night at most. Turning off animations in Windows is respected.
+- **Calm first.** Nothing moves unless you move it, or something in the folder you're looking at changes by more than 2% of it. System is the exception, because watching is what it's for, but only its numbers and lines change. There's one next step on Overview and one notification a night at most. Turning off animations in Windows is respected.
 - **Plain words.** The space theme is in the pictures, not the buttons. "Move to Recycle Bin" says what it does.
 - **The list matters.** The two maps are drawn by hand, so don't count on a screen reader seeing inside them. Anything the maps can do, the list should do as well.
 - **Wrapper folders are skipped.** If one subfolder holds 98% or more of its parent, people want what's inside it.
@@ -107,7 +127,8 @@ The app calls this view Universe.
 
 - **It uses the same folder as `install.ps1`**, so either can update the other. `install.ps1` clears the folder first, because .NET files left from the installer stop its smaller build from starting.
 - **Never change `AppId`.** Windows would treat the next version as a second app.
-- **The uninstaller removes what the app makes for itself**: the nightly check and the notification's registry keys. If you rename any of those in `NightWatch`, rename them in the `.iss` too.
+- **The uninstaller removes what the app makes for itself**: the nightly check, the recorder and the notification's registry keys. If you rename any of those in `NightWatch` or `Recorder`, rename them in the `.iss` too.
+- **An update has to stop the recorder first**, because Windows won't replace a program that's running. Versions from before the recorder don't know `--stop-recording` and would open their window, so both installers only use it when the `Run` key is there.
 
 ## Testing
 
@@ -125,4 +146,4 @@ dotnet run --project tools/SpaceDaddy.Preview -- docs
 
 To try things in the app without touching your own settings and history, set `SPACE_DADDY_HOME` to an empty folder before you start it. That also shows the first-run welcome.
 
-These aren't covered by tests, so try them by hand: the message that asks before moving something, emptying the Recycle Bin, the notification, and reading a real drive on another PC.
+These aren't covered by tests, so try them by hand: the message that asks before moving something, emptying the Recycle Bin, the notification, reading a real drive on another PC, and turning Keep history on and off for one.

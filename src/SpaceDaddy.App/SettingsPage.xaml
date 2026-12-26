@@ -52,7 +52,7 @@
             <Border x:Name="OtherPcCard" Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Text="Drives on another PC" FontWeight="SemiBold" />
-                    <TextBlock Text="For Linux PCs you can already open with SSH. Space Daddy only looks. It never changes anything there." Style="{StaticResource Quiet}" FontSize="13" Margin="0,2,0,10" />
+                    <TextBlock Text="For Linux PCs you can already open with SSH. Space Daddy only looks, and never changes your files there." Style="{StaticResource Quiet}" FontSize="13" Margin="0,2,0,10" />
                     <StackPanel Orientation="Horizontal">
                         <ComboBox x:Name="PcBox" IsEditable="True" Width="240" KeyDown="OnPcKey" AutomationProperties.Name="The other PC's name" />
                         <Button x:Name="FindButton" Content="Find its drives" Click="OnFind" Margin="8,0,0,0" />
@@ -83,6 +83,48 @@
                         <TextBlock Text="Something grew by" VerticalAlignment="Center" Width="170" />
                         <TextBox x:Name="GrewBox" Width="80" LostKeyboardFocus="OnNumber" KeyDown="OnNumberKey" AutomationProperties.Name="Warn when something grows by this many gigabytes overnight" />
                         <TextBlock Text="GB overnight" VerticalAlignment="Center" Margin="10,0,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="System readings" Style="{StaticResource Heading}" />
+            <TextBlock Text="CPU, GPU and memory, for the System view on Explore. Nothing is saved until you turn it on here." Style="{StaticResource Quiet}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <ItemsControl x:Name="ReadingList" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:ReadingChoice}">
+                                <DockPanel Margin="0,4">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Width="190" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <CheckBox Content="Show readings" IsChecked="{Binding IsShown, Mode=OneTime}" IsEnabled="{Binding CanHide}" Click="OnReading" Width="170" AutomationProperties.Name="{Binding SpokenShown}" />
+                                    <CheckBox Content="Keep history" IsChecked="{Binding IsKept, Mode=OneTime}" Click="OnKeep" AutomationProperties.Name="{Binding SpokenKept}" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="Keeping history starts a small recorder when you sign in, which carries on while Space Daddy is closed. On another PC, it puts a small script there that needs no admin rights. Turning it off takes that away again, and keeps the history you have." Style="{StaticResource Quiet}" FontSize="13" Margin="0,8,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Keep every minute for" VerticalAlignment="Center" Width="170" />
+                        <TextBox x:Name="MinuteBox" Width="80" LostKeyboardFocus="OnDays" KeyDown="OnDaysKey" AutomationProperties.Name="Keep every minute of history for this many days. 0 keeps it forever" />
+                        <TextBlock Text="days" VerticalAlignment="Center" Margin="10,0,0,0" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="Keep every hour for" VerticalAlignment="Center" Width="170" />
+                        <TextBox x:Name="HourBox" Width="80" LostKeyboardFocus="OnDays" KeyDown="OnDaysKey" AutomationProperties.Name="Keep every hour of history for this many days. 0 keeps it forever" />
+                        <TextBlock Text="days" VerticalAlignment="Center" Margin="10,0,0,0" />
+                    </StackPanel>
+                    <TextBlock Text="0 keeps it forever." Style="{StaticResource Quiet}" FontSize="13" Margin="0,8,0,14" />
+                    <TextBlock Text="Where it's kept" FontWeight="SemiBold" />
+                    <TextBlock x:Name="HistoryFolderText" Style="{StaticResource Quiet}" FontSize="13" Margin="0,2,0,0" />
+                    <TextBlock x:Name="HistorySizeText" Style="{StaticResource Quiet}" FontSize="13" Margin="0,2,0,10" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Choose a folder" Click="OnHistoryFolder" />
+                        <Button x:Name="UsualFolderButton" Content="Use the usual folder" Click="OnUsualFolder" Margin="8,0,0,0" />
+                        <Button x:Name="OpenHistoryButton" Content="Open it" Click="OnOpenHistory" Margin="8,0,0,0" />
                     </StackPanel>
                 </StackPanel>
             </Border>

@@ -68,6 +68,7 @@ public partial class MapView : UserControl
             map.Rushing += amount => Rushing?.Invoke(amount);
         }
         ConnectDrives();
+        ConnectSystem();
         _typing.Tick += (_, _) =>
         {
             _typing.Stop();
@@ -347,7 +348,7 @@ public partial class MapView : UserControl
         _pcs = [.. looks.Select(d => Pc.Of(d.Root)).Distinct().OrderBy(pc => pc != Pc.This)];
         looks = [.. looks.OrderBy(d => Array.IndexOf(_pcs, Pc.Of(d.Root)))];
         // Its last drive went, or it's the only one left.
-        if (_isOut && _pc is not null && (!HasPcs || !_pcs.Contains(_pc)))
+        if (_isOut && !_isSystem && _pc is not null && (!HasPcs || !_pcs.Contains(_pc)))
         {
             _pc = null;
             Cosmos.GoTo(null);
@@ -358,6 +359,7 @@ public partial class MapView : UserControl
         if (DriveChips.ItemsSource is not List<DriveChip> shown || !shown.SequenceEqual(chips)) DriveChips.ItemsSource = chips;
         ShowTrail();
         if (_isOut) ShowDrives(looks);
+        Live.Use([.. _pcs.Select(pc => (pc, pc == Pc.This ? "" : OtherPc.NameOf(looks.First(d => Pc.Of(d.Root) == pc).Root), looks.Count(d => Pc.Of(d.Root) == pc)))], Readings.On ?? []);
     }
 
     private void Open(Spot spot)
@@ -372,6 +374,8 @@ public partial class MapView : UserControl
 
     private void GoUp()
     {
+        // There's nothing above this, and it isn't a step on the way out of a drive.
+        if (_isSystem) return;
         if (_isOut) ShowAllDrives();
         else if (_here?.Above is { } above) Visit(above);
         else LeaveDrive();
@@ -380,6 +384,12 @@ public partial class MapView : UserControl
     private void Step(Stack<string> from, Stack<string> to)
     {
         if (!from.TryPop(out var path)) return;
+        if (path == InSystem)
+        {
+            to.Push(WhereNow);
+            ComeToSystem();
+            return;
+        }
         if (path == Everywhere || path.StartsWith(InPc, StringComparison.Ordinal))
         {
             to.Push(WhereNow);
@@ -800,7 +810,6 @@ public partial class MapView : UserControl
         if (!IsInitialized) return;
         if (sender != ListChoice) _picture = (RadioButton)sender;
         var isList = ListChoice.IsChecked == true;
-        CrumbBar.Visibility = isList ? Visibility.Collapsed : Visibility.Visible;
         ShowLayers();
         ListColumn.Width = isList ? new(1, GridUnitType.Star) : new(PanelWidth);
         GalaxyColumn.Width = isList ? new(0) : new(1, GridUnitType.Star);
@@ -971,6 +980,7 @@ public partial class MapView : UserControl
         if (modifiers == ModifierKeys.Alt && key == Key.Left) Step(_back, _forward);
         else if (modifiers == ModifierKeys.Alt && key == Key.Right) Step(_forward, _back);
         else if (modifiers == ModifierKeys.Control && key == Key.F && !_isOut) Search.Focus();
+        else if (key == Key.F5 && _isSystem) return false;
         else if (key == Key.F5) RescanAsync(ToRescan).Go();
         else if (key == Key.Escape && Search.Text.Length > 0) Search.Clear();
         else if (modifiers == ModifierKeys.Shift && key == Key.Delete && !Search.IsKeyboardFocused && Movable.Count > 0) EraseAsync(Movable).Go();

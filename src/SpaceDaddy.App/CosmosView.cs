@@ -533,28 +533,32 @@ public sealed class CosmosView : FrameworkElement
         double Pushed(double at, double from) => at + (at - from) * 0.8 * inward;
     }
 
-    /// <summary>A dial like the one round the star chart, seen from further away.</summary>
     private void DrawRing(DrawingContext draw, Ring ring, Camera camera, double alpha)
     {
         var r = ring.R * camera.Scale;
         if (r < 1 || alpha <= 0) return;
-        var isHovered = ring.Pc == _hoverPc && _hover is null;
-        // White for this PC. Never gold, which marks what's picked.
-        var (hue, colour, light) = ring.IsAway ? (220, 0.12, 0.55) : ring.Pc == Pc.This ? (214, 0.75, 0.93) : (214, 0.3, 0.68);
-        var lit = ring.IsAway ? 0.55 : ring.Pc == Pc.This ? 0.9 : 0.75;
         draw.PushOpacity(alpha);
-        draw.PushTransform(new MatrixTransform(r, 0, 0, r, Middle.X + camera.Shift.X + ring.X * camera.Scale, Middle.Y + camera.Shift.Y + ring.Y * camera.Scale));
+        DrawDial(draw, new(Middle.X + camera.Shift.X + ring.X * camera.Scale, Middle.Y + camera.Shift.Y + ring.Y * camera.Scale), r, ring.Pc == Pc.This, ring.IsAway, ring.Pc == _hoverPc && _hover is null);
+        draw.Pop();
+    }
+
+    /// <summary>A dial like the one round the star chart, seen from further away. The System view uses it too.</summary>
+    internal static void DrawDial(DrawingContext draw, Point at, double r, bool isThisPc, bool isAway, bool isHovered)
+    {
+        // White for this PC. Never gold, which marks what's picked.
+        var (hue, colour, light) = isAway ? (220, 0.12, 0.55) : isThisPc ? (214, 0.75, 0.93) : (214, 0.3, 0.68);
+        var lit = isAway ? 0.55 : isThisPc ? 0.9 : 0.75;
+        draw.PushTransform(new MatrixTransform(r, 0, 0, r, at.X, at.Y));
         draw.DrawEllipse(Palette.Solid(222, 0.45, isHovered ? 0.2 : 0.11, 0.45), null, new(), 1, 1);
         draw.DrawGeometry(null, Line(0.1, 1), Web);
         // It's drawn at one size and stretched, so each line is made thinner by as much as it will grow.
-        if (ring.IsAway) draw.DrawEllipse(null, Line(isHovered ? 0.9 : lit, 1.5, new([5, 4], 0)), new(), 1, 1);
+        if (isAway) draw.DrawEllipse(null, Line(isHovered ? 0.9 : lit, 1.5, new([5, 4], 0)), new(), 1, 1);
         else
         {
             draw.DrawGeometry(null, Line(0.45 * lit, 1), Ticks);
             draw.DrawEllipse(null, Line(0.4 * lit, 1), new(), 0.955, 0.955);
-            draw.DrawEllipse(null, Line(isHovered ? 1 : lit, ring.Pc == Pc.This ? 2.6 : 1.6), new(), 1, 1);
+            draw.DrawEllipse(null, Line(isHovered ? 1 : lit, isThisPc ? 2.6 : 1.6), new(), 1, 1);
         }
-        draw.Pop();
         draw.Pop();
 
         Pen Line(double solid, double thickness, DashStyle? dashes = null) => new(Palette.Solid(hue, colour, light, solid), thickness / r) { DashStyle = dashes ?? DashStyles.Solid };

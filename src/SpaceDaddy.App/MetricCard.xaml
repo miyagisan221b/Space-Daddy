@@ -1,0 +1,27 @@
+<UserControl x:Class="SpaceDaddy.App.MetricCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SpaceDaddy.App" Focusable="False">
+    <Border CornerRadius="12" Padding="12,8,10,8" Margin="0,0,0,8" Background="{DynamicResource Glass}">
+        <StackPanel>
+            <DockPanel>
+                <TextBlock x:Name="ValueText" DockPanel.Dock="Right" FontFamily="{DynamicResource Display}" FontSize="22" FontWeight="SemiBold" />
+                <Ellipse x:Name="Dot" Width="9" Height="9" Margin="0,2,8,0" />
+                <TextBlock x:Name="NameText" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock x:Name="NoteText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13" VerticalAlignment="Center" Margin="10,2,8,0" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <TextBlock x:Name="RangeText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,1,0,4" />
+            <local:VitalsChart x:Name="Chart" Height="86" />
+            <ItemsControl x:Name="Cards" Focusable="False" Margin="0,4,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type local:CardLine}">
+                        <DockPanel Margin="0,1">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="13" Margin="8,0,0,0" />
+                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

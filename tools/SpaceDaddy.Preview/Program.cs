@@ -71,6 +71,11 @@ async Task DrawAsync()
     map.LookAtDrives = _ => MadeUpDrive.LooksWithPcs;
     map.ShowChips();
     Save("pcs");
+    MadeUpReadings.Fill(map);
+    map.ShowSystem();
+    Save("system");
+    ((RadioButton)map.FindName("ListChoice")).IsChecked = true;
+    Save("system-list");
 
     void Lay()
     {

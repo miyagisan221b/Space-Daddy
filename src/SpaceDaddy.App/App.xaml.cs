@@ -13,7 +13,13 @@ public partial class App : Application
         base.OnStartup(e);
         TaskScheduler.UnobservedTaskException += (_, problem) => Trouble.Write(problem.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, problem) => Trouble.Write((Exception)problem.ExceptionObject);
-        if (!e.Args.Contains(NightWatch.Argument))
+        if (e.Args.Contains(Recorder.StopArgument))
+        {
+            Recorder.Stop();
+            Shutdown();
+            return;
+        }
+        if (!e.Args.Contains(NightWatch.Argument) && !e.Args.Contains(Recorder.Argument))
         {
             DispatcherUnhandledException += OnProblem;
             var wantsOverview = NightWatch.IsFromNotification(e.Args);
@@ -37,11 +43,12 @@ public partial class App : Application
         var exitCode = 0;
         try
         {
-            await NightWatch.RunAsync();
+            if (e.Args.Contains(Recorder.Argument)) await Recorder.RunAsync();
+            else await NightWatch.RunAsync();
         }
         catch (Exception problem)
         {
-            // Nobody is watching at 3:45 am, so leave a note where the next look will find it.
+            // Nobody is watching, so leave a note where the next look will find it.
             Trouble.Write(problem);
             exitCode = 1;
         }

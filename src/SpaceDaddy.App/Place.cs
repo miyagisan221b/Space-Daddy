@@ -5,7 +5,7 @@ using System.Windows;
 namespace SpaceDaddy.App;
 
 /// <summary>Where the window was and what it showed, so it opens the way you left it.</summary>
-public sealed record Place(double Left, double Top, double Width, double Height, bool IsFull, string? View, string? Folder)
+public sealed record Place(double Left, double Top, double Width, double Height, bool IsFull, string? View, string? Folder, bool IsSystem = false)
 {
     private static string UsualFile => Path.Combine(Settings.Home, "window.json");
 

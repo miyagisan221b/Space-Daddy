@@ -71,6 +71,7 @@ public partial class MainWindow : Window
         SettingsView.WarningsChanged += () => RefreshOverviewAsync().Go();
         SettingsView.FileWanted += Launch;
         SettingsView.LinkWanted += Launch;
+        ConnectReadings();
         MapPage.Rushing += Stars.Rush;
         MapPage.HueChanged += ShowSky;
         MapPage.Changed += () => RefreshOverviewAsync().Go();
@@ -109,10 +110,13 @@ public partial class MainWindow : Window
             var wantsNightly = await WelcomeAsync(Words.Letter(first.Root));
             if (wantsNightly && !await NightWatch.TurnOnAsync()) Say("Windows wouldn't turn on the nightly check. You can try again in Settings.");
         }
+        UseReadings();
         var place = Place.Load();
         MapPage.CurrentView = place?.View ?? "";
         await MapPage.StartAsync(_settings.ReadyDrives().Select(d => d.Root).ToList(), place?.Folder);
+        if (place is { IsSystem: true }) MapPage.ShowSystem();
         _hasStarted = true;
+        StartRecorderAsync().Go();
         await RefreshDrivesAsync();
         await FindTidyAsync();
         await AskOtherPcsAsync();
@@ -138,7 +142,8 @@ public partial class MainWindow : Window
         if (e.Cancel || RestoreBounds.IsEmpty) return;
         // Closed before anything showed, so what was there last time is still the best guess.
         var folder = MapPage.CurrentFolder ?? Place.Load()?.Folder;
-        new Place(RestoreBounds.Left, RestoreBounds.Top, RestoreBounds.Width, RestoreBounds.Height, WindowState == WindowState.Maximized, MapPage.CurrentView, folder).Save();
+        new Place(RestoreBounds.Left, RestoreBounds.Top, RestoreBounds.Width, RestoreBounds.Height, WindowState == WindowState.Maximized, MapPage.CurrentView, folder, MapPage.IsShowingSystem).Save();
+        MapPage.Live.Run(false);
     }
 
     private async Task CloseAnywayAsync()
@@ -520,6 +525,7 @@ public partial class MainWindow : Window
             changed.Save();
             _settings = changed;
             SettingsView.Current = changed;
+            UseReadings();
             return Task.FromResult(true);
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)

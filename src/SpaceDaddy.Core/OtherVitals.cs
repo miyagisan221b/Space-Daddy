@@ -13,6 +13,7 @@ public static class OtherVitals
 
     // Plain sh, so it works on any Linux PC. Reading one of these files starts no other program, which keeps it cheap.
     // A graphics card that's asleep is never asked anything, because asking could wake it.
+    // One with nothing to do is left alone for a few rounds ($rest), because asking all the time could stop it from going to sleep.
     internal const string Look = """
         exec 2>/dev/null
         LC_ALL=C; export LC_ALL
@@ -27,11 +28,15 @@ public static class OtherVitals
           state=; busy=
           read -r state <"${1#?:}/power/runtime_status"
           case $state in suspended|suspending) busy=Z; return;; esac
+          eval "left=\${left_$2:-0}"
+          if [ "$left" -gt 0 ]; then eval "left_$2=$((left - 1))"; busy=0; return; fi
           case $1 in
             a:*) read -r busy <"${1#a:}/gpu_busy_percent";;
             n:*) busy=$(timeout 3 nvidia-smi -i "${1##*/}" --query-gpu=utilization.gpu --format=csv,noheader,nounits);;
           esac
           case $busy in ''|*[!0-9]*) busy=-;; esac
+          control=
+          [ "$busy" = 0 ] && read -r control <"${1#?:}/power/control" && [ "$control" = auto ] && eval "left_$2=$rest"
         }
         look() {
           read -r _ u n s i w q f t _ </proc/stat
@@ -39,6 +44,8 @@ public static class OtherVitals
           while read -r k v _; do
             case $k in MemTotal:) total=$v;; MemAvailable:) free=$v; break;; esac
           done </proc/meminfo
+          # Very old systems don't say what's available, and that isn't the same as full.
+          [ "$free" -gt 0 ] || total=0
         }
 
         """;
@@ -54,11 +61,12 @@ public static class OtherVitals
         }
         echo SPACE
         for g in $gpus; do echo "G $(name "$g")"; done
-        pause=1
+        pause=1; rest=4
         while :; do
           look
           line="V $used $all $total $free"
-          for g in $gpus; do gpu "$g"; line="$line $busy"; done
+          i=0
+          for g in $gpus; do i=$((i + 1)); gpu "$g" $i; line="$line $busy"; done
           echo "$line" || exit
           sleep $pause
           pause=2
