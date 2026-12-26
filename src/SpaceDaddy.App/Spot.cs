@@ -32,9 +32,9 @@ public sealed record Spot(string Name, long Bytes, double Percent, double Hue, F
         return [.. known.OrderByDescending(s => s.Bytes)];
     }
 
-    public static Spot For(FolderNode folder, long total) => new(folder.Name, folder.TotalBytes, Share(folder.TotalBytes, total), Hues.Of(folder), folder, folder.Parent) { Where = folder.Parent?.Path ?? "" };
+    public static Spot For(FolderNode folder, long total) => new(folder.Name, folder.TotalBytes, Share(folder.TotalBytes, total), Hues.Of(folder), folder, folder.Parent) { Where = folder.Parent is { } parent ? Words.Place(parent.Path) : "" };
 
-    public static Spot For(FolderNode owner, BigFile file, long total) => new(file.Name, file.Bytes, Share(file.Bytes, total), Hues.Of(owner), null, owner, file) { Where = owner.Path };
+    public static Spot For(FolderNode owner, BigFile file, long total) => new(file.Name, file.Bytes, Share(file.Bytes, total), Hues.Of(owner), null, owner, file) { Where = Words.Place(owner.Path) };
 
     /// <summary>The folder or big file at this path, wherever it is on the drive. Null when it isn't there.</summary>
     public static Spot? At(FolderNode drive, string path)

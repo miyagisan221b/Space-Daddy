@@ -82,5 +82,6 @@ public sealed record Settings(string[] Drives, KeepRule[] Rules, int LowGB = For
         return this with { Drives = [.. (isOn ? others.Append(root) : others).Order(StringComparer.OrdinalIgnoreCase)] };
     }
 
-    public IEnumerable<DriveInfo> ReadyDrives() => Drives.Select(d => new DriveInfo(d)).Where(d => d.IsReady);
+    /// <summary>The watched drives that can be shown now. One in another PC counts even when that PC is off, because its last check can still be looked at.</summary>
+    public IReadOnlyList<DriveLook> ReadyDrives() => SpaceDaddy.App.Drives.LookAt(Drives);
 }

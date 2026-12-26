@@ -109,18 +109,18 @@
                         <Button x:Name="CheckButton" DockPanel.Dock="Right" Content="Check now" Click="OnCheck" ToolTip="Read every drive again" />
                         <TextBlock Text="Your drives" Style="{StaticResource Heading}" Margin="0" VerticalAlignment="Center" />
                     </DockPanel>
-                    <ItemsControl x:Name="DriveList" Focusable="False">
+                    <ItemsControl x:Name="DriveList" Focusable="False" Grid.IsSharedSizeScope="True">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type local:DriveRow}">
                                 <Button Style="{StaticResource Row}" Click="OnDrive" AutomationProperties.Name="{Binding Spoken}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="44" />
+                                            <ColumnDefinition Width="Auto" MinWidth="44" SharedSizeGroup="DriveName" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="190" />
                                             <ColumnDefinition Width="170" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Name}" Foreground="{Binding DriveColour}" FontFamily="{StaticResource Display}" FontWeight="SemiBold" FontSize="19" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Name}" Foreground="{Binding DriveColour}" FontFamily="{StaticResource Display}" FontWeight="SemiBold" FontSize="19" VerticalAlignment="Center" Margin="0,0,16,0" />
                                         <ProgressBar Grid.Column="1" Value="{Binding UsedPercent, Mode=OneTime}" Foreground="{Binding Colour}" Height="8" VerticalAlignment="Center" Margin="0,0,20,0" />
                                         <TextBlock Grid.Column="2" Text="{Binding FreeText}" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">

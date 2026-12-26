@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using SpaceDaddy.Core;
 
 namespace SpaceDaddy.App;
 
@@ -11,7 +12,7 @@ public partial class SettingsPage : UserControl
     public SettingsPage()
     {
         InitializeComponent();
-        AboutText.Text = $"Space Daddy {typeof(SettingsPage).Assembly.GetName().Version?.ToString(2)}. Everything stays on this PC. It never goes online.";
+        AboutText.Text = $"Space Daddy {typeof(SettingsPage).Assembly.GetName().Version?.ToString(2)}. Everything stays on this PC. It never goes online, and only talks to other PCs you add.";
         MakerText.Text = $"Made by {Credits.Maker}";
         RolesText.Text = string.Join(Environment.NewLine, Credits.Roles);
         SiteButton.Content = $"Visit {Credits.Maker}";
@@ -27,6 +28,12 @@ public partial class SettingsPage : UserControl
     public event Action<string, string?, Func<Task>?>? Said;
     public event Action<string>? DriveAdded;
     public event Action? DriveRemoved;
+
+    /// <summary>Another PC said which drives it has, so there's more to tick.</summary>
+    public event Action? DrivesFound;
+
+    /// <summary>Asks a PC which drives it has.</summary>
+    public Func<string, Task<IReadOnlyList<DriveLook>>> Find { get; set; } = pc => OtherPcs.FindAsync(pc);
 
     /// <summary>The numbers for when to warn are different, so what's on screen may be too.</summary>
     public event Action? WarningsChanged;
@@ -48,6 +55,7 @@ public partial class SettingsPage : UserControl
     /// <summary>Asking Windows takes a moment, so this only happens when the page is opened.</summary>
     public async Task ShowNightAsync()
     {
+        PcBox.ItemsSource ??= await Task.Run(OtherPcs.Suggestions);
         NightToggle.IsChecked = await NightWatch.IsOnAsync();
         TellToggle.IsEnabled = NightToggle.IsChecked == true;
     }
@@ -70,6 +78,53 @@ public partial class SettingsPage : UserControl
         }
         if (isOn) DriveAdded?.Invoke(drive.Root);
         else DriveRemoved?.Invoke();
+    }
+
+    /// <summary>Goes straight to where another PC's name is typed.</summary>
+    public void GoToOtherPc()
+    {
+        OtherPcCard.BringIntoView();
+        PcBox.Focus();
+    }
+
+    internal async Task FindAsync()
+    {
+        var pc = PcBox.Text.Trim();
+        if (!FindButton.IsEnabled) return;
+        if (!OtherPc.IsName(pc))
+        {
+            Note("Type the PC's name, the way you would after ssh.");
+            return;
+        }
+        FindButton.IsEnabled = false;
+        Note($"Asking {pc}.");
+        try
+        {
+            var found = await Find(pc);
+            DrivesFound?.Invoke();
+            Note($"Found {(found.Count == 1 ? "1 drive" : $"{found.Count} drives")} on {pc}. Tick what you want in the list above.");
+        }
+        catch (OtherPcException e)
+        {
+            Note(e.Message);
+        }
+        finally
+        {
+            FindButton.IsEnabled = true;
+        }
+
+        void Note(string text)
+        {
+            PcNote.Text = text;
+            PcNote.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void OnFind(object sender, RoutedEventArgs e) => FindAsync().Go();
+
+    private void OnPcKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) FindAsync().Go();
     }
 
     private async void OnNight(object sender, RoutedEventArgs e)

@@ -9,7 +9,7 @@ See what is filling your disks, what grew overnight, and what is safe to clear. 
 - **It remembers.** A nightly check notes folder sizes, so it can tell you what grew and show your free space over time.
 - **It's careful.** Things go to the Recycle Bin unless you choose **Delete for good**, and never without you pressing a button.
 - **It never makes you wait.** Reading and deleting happen in the background, so you can keep looking around.
-- **It's private.** Everything stays on your PC. The app never goes online.
+- **It's private.** Everything stays on your PC. The app never goes online, and only talks to [other PCs you add](#drives-on-other-pcs).
 
 ## Install
 
@@ -44,7 +44,7 @@ It builds the app, installs it for you only, and adds it to the Start menu. Run 
 - **Tidy:** folders older than [your rules](#rules) allow, and the rules themselves.
 - **Settings:** which drives to watch, the nightly check, and when to warn you.
 
-To add a drive, press **+** next to your drives in Explore, or tick it in Settings.
+To add a drive, press **+** next to your drives in Explore, or tick it in Settings. It can also show [drives on other PCs](#drives-on-other-pcs).
 
 Drives are read in the background, several at once if you like. Keep looking around, and you'll get a message when a new one is ready.
 
@@ -75,6 +75,23 @@ It opens where you left off: same place on screen, same picture, same folder. Op
 ![The same drive as a galaxy of worlds](docs/galaxy.png)
 
 ![All the drives, each one a galaxy](docs/drives.png)
+
+## Drives on other PCs
+
+You can look at drives in a Linux PC too, such as a home server. This needs SSH to be working already: typing `ssh` and the PC's name in a terminal has to get you in without a password.
+
+1. In Explore, press **+** and choose **On another PC**.
+2. Type the PC's name, or pick one from the list. The list comes from your SSH settings.
+3. Press **Find its drives**, then tick the ones you want.
+
+They work like your other drives, with a few differences:
+
+- **Space Daddy only looks.** There's no Recycle Bin over there, so you can't move or delete anything, and rules don't work.
+- **Sizes don't update by themselves.** Press **Rescan drive**. It's quick, because the other PC does the reading. The nightly check covers these drives too.
+- **If the PC is off, you can still look around.** You see how it was at the last check.
+- **"Can't be read"** is space your login on that PC can't see.
+
+Nothing is installed on the other PC, and Space Daddy never asks for a password.
 
 ## Rules
 
@@ -111,7 +128,7 @@ Everything you set is kept in `%LOCALAPPDATA%\Space Daddy\settings.json`. You ne
 }
 ```
 
-Use two backslashes in paths. Drives of 8 TB or more are left out to begin with, because they can be slow to read. Network drives aren't listed in the app, but you can add one here if it has a drive letter.
+Use two backslashes in paths. Drives of 8 TB or more are left out to begin with, because they can be slow to read. Network drives aren't listed in the app, but you can add one here if it has a drive letter. A drive in another PC looks like `"\\\\attic-pc\\:data"`, which means `/data` on `attic-pc`.
 
 ## What it will and won't do
 
@@ -127,9 +144,10 @@ Use two backslashes in paths. Drives of 8 TB or more are left out to begin with,
 - Folders and files under 20 MB are counted in the total of the folder they're in, but not listed by name.
 - **Kinds** go by the end of each file's name, and are only counted when a whole drive is read.
 - "Hidden by Windows" is space the app can't read without admin rights.
-- A file with several hard links is counted once for each. This makes the pnpm store and parts of Windows look bigger than they are.
+- A file with several hard links is counted once for each, except on other PCs. This makes the pnpm store and parts of Windows look bigger than they are.
 - Links to other folders (junctions and symlinks) aren't followed.
 - OneDrive files that are online only count as zero.
+- On other PCs, sizes are the space files really take up on the disk, which can be less than their length.
 - A folder that is nearly all one subfolder (98% or more) is skipped, and you see what's inside it instead. Steam's `common` is the usual one.
 
 ## If something goes wrong

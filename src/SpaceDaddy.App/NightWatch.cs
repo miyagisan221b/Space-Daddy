@@ -24,15 +24,21 @@ public static class NightWatch
         var worries = new List<(int Rank, string Title, string Detail)>();
         var problems = new List<Exception>();
         var settings = Settings.Load();
-        foreach (var drive in settings.ReadyDrives())
+        problems.AddRange(await OtherPcs.RefreshAsync(settings.Drives));
+        foreach (var drive in settings.ReadyDrives().Where(d => !d.IsAway))
         {
             Snapshot now;
             Snapshot? before;
             try
             {
-                before = Settings.Snapshots.Newest(drive.Name);
-                now = await CheckAsync(drive);
+                before = Settings.Snapshots.Newest(drive.Root);
+                now = await CheckAsync(drive.Root);
                 Settings.Snapshots.Save(now);
+            }
+            catch (OtherPcException e) when (e.IsOff)
+            {
+                // Went to sleep part-way. That's normal for a PC, and tomorrow is soon enough.
+                continue;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -40,13 +46,13 @@ public static class NightWatch
                 problems.Add(e);
                 continue;
             }
-            var outlook = Forecast.For(now.TotalBytes, now.FreeBytes, now.TakenAt, Settings.Snapshots.Readings(drive.Name), settings.LowGB);
+            var outlook = Forecast.For(now.TotalBytes, now.FreeBytes, now.TakenAt, Settings.Snapshots.Readings(drive.Root), settings.LowGB);
             var biggest = before is null ? null : Growth.Grew(before, now).FirstOrDefault();
             var bigNight = biggest?.Bytes >= settings.GrewGB * GB;
             if (outlook.Mood == Mood.Fine && !bigNight) continue;
 
             var detail = biggest is null ? $"{Words.Size(now.FreeBytes)} free." : $"{biggest.Label} grew by {Words.Size(biggest.Bytes)}.";
-            worries.Add(((int)outlook.Mood, $"{Words.Letter(drive.Name)} {Words.Describe(outlook).ToLowerInvariant()}", detail));
+            worries.Add(((int)outlook.Mood, $"{Words.Letter(drive.Root)} {Words.Describe(outlook).ToLowerInvariant()}", detail));
         }
 
         // One message at most, about the drive that matters most.
@@ -55,8 +61,10 @@ public static class NightWatch
     }
 
     /// <summary>Reads a drive. The caller saves the result.</summary>
-    public static async Task<Snapshot> CheckAsync(DriveInfo drive, IProgress<ScanProgress>? progress = null, CancellationToken cancel = default)
+    public static async Task<Snapshot> CheckAsync(string root, IProgress<ScanProgress>? progress = null, CancellationToken cancel = default)
     {
+        if (OtherPc.Is(root)) return await OtherPcs.CheckAsync(root, progress, cancel);
+        var drive = new DriveInfo(root);
         var tree = await Scanner.ScanAsync(drive.Name, progress, cancel);
         return await Task.Run(() => Snapshot.From(tree, drive.TotalSize, drive.TotalFreeSpace, DateTimeOffset.Now), cancel);
     }

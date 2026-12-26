@@ -51,7 +51,7 @@ public static class FolderLabel
     public static string For(string path)
     {
         var hub = Hubs.FirstOrDefault(h => path.StartsWith(h + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
-        var rest = hub is null ? path[(Path.GetPathRoot(path)?.Length ?? 0)..] : path[(hub.Length + 1)..];
+        var rest = hub is null ? path[(Path.GetPathRoot(path)?.Length ?? 0)..].TrimStart(Path.DirectorySeparatorChar) : path[(hub.Length + 1)..];
         return rest.Length == 0 ? path : rest.Replace(@"\", " › ");
     }
 }

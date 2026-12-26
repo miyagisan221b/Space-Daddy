@@ -20,6 +20,8 @@ public static class Protected
 
     public static bool Covers(string path)
     {
+        // There's no Recycle Bin over there, so the app only looks.
+        if (OtherPc.Is(path)) return true;
         if (Path.GetDirectoryName(path) is null) return true;
         var top = path[(Path.GetPathRoot(path)?.Length ?? 0)..].Split(Path.DirectorySeparatorChar)[0];
         return IsNeeded(path) || NotWhole.Contains(path, StringComparer.OrdinalIgnoreCase)

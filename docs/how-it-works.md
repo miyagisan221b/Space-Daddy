@@ -37,6 +37,16 @@ Each check saves how many files it read, and the next one shows its progress aga
 - **`FolderRow.Sync`** changes the list in place, so scrolling, focus and what's picked all stay.
 - Watching keeps a drive in use, and Windows won't eject a drive that's in use. `LiveDrive` asks to be told first, then lets go.
 
+## Drives on other PCs
+
+- **`Ssh`** runs the `ssh.exe` that comes with Windows, so it uses the keys and names already set up. It never asks for a password, and won't connect to a PC that `ssh` hasn't met before.
+- **`OtherPc`** runs `df` to find the drives and `find` to list what's in one. `find` sends names, sizes and depths, and `OtherPc` builds the same `FolderNode` tree as `Scanner`. Nearly 900,000 files take about 4 seconds.
+- **Paths are written like network paths.** `\\attic-pc\:data\films` is `/data/films` on `attic-pc`. .NET splits them correctly, so most of the app needs no special cases. Windows doesn't allow a colon in a shared folder's name, so they can't be mistaken for one. Show people `Words.Place` or `Words.Letter` instead.
+- **`OtherPcs`** remembers the last answer from each PC, because drawing can't wait for the network. It asks again when the app opens, and when you come back to it after five minutes.
+- **Nothing there can be removed.** `Protected.Covers` says yes to every path on another PC, which stops the buttons, the rules and `Eraser`.
+- **Half a list is never saved.** The list ends with a mark. If the mark is missing, the check is thrown away, or most of the drive would seem to have been cleared. A drive that isn't mounted is refused for the same reason: its folder is still there, only empty.
+- **Names are checked before they reach the command line** (`OtherPc.IsName`), so one can't turn into an SSH option.
+
 ## The star chart
 
 - **`ChartLayout.Spread`** places the constellations so that none overlap, and says so when they can't fit.
@@ -104,4 +114,4 @@ dotnet run --project tools/SpaceDaddy.Preview -- docs
 
 To try things in the app without touching your own settings and history, set `SPACE_DADDY_HOME` to an empty folder before you start it. That also shows the first-run welcome.
 
-These aren't covered by tests, so try them by hand: the message that asks before moving something, emptying the Recycle Bin, and the notification.
+These aren't covered by tests, so try them by hand: the message that asks before moving something, emptying the Recycle Bin, the notification, and reading a real drive on another PC.

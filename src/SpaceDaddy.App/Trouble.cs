@@ -1,4 +1,5 @@
 using System.IO;
+using SpaceDaddy.Core;
 
 namespace SpaceDaddy.App;
 
@@ -26,6 +27,7 @@ public static class Trouble
     public static string Describe(Exception problem) => problem switch
     {
         IOException { HResult: DiskFull } => "The drive is too full to save that.",
+        OtherPcException => problem.Message,
         UnauthorizedAccessException => "Windows wouldn't allow that.",
         _ => "That didn't work. Space Daddy is still running, so you can try it again.",
     };

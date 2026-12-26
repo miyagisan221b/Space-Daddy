@@ -40,8 +40,13 @@ public sealed record Snapshot(string Drive, DateTimeOffset TakenAt, long TotalBy
     {
         if (node.TotalBytes < SmallestFolder && node.Parent is not null) return;
         var path = node.Path;
-        folders[path] = node.TotalBytes;
-        foreach (var file in node.BigFiles) files[Path.Join(path, file.Name)] = file.Bytes;
+        // Linux can have both "Film" and "film" in one folder. Here they count as one, so neither goes missing.
+        folders[path] = folders.GetValueOrDefault(path) + node.TotalBytes;
+        foreach (var file in node.BigFiles)
+        {
+            var name = Path.Join(path, file.Name);
+            files[name] = files.GetValueOrDefault(name) + file.Bytes;
+        }
         foreach (var child in node.Children) Collect(child, folders, files);
     }
 }
@@ -95,6 +100,9 @@ public sealed class SnapshotStore(string folder)
     /// <summary>The headline numbers of every check, oldest first. Quick, because it only reads the start of each file.</summary>
     public IReadOnlyList<Reading> Readings(string drive) => [.. Files(drive).Select(ReadHeadline).OfType<Reading>()];
 
+    /// <summary>The headline numbers of the newest check.</summary>
+    public Reading? Latest(string drive) => Files(drive).Reverse().Select(ReadHeadline).OfType<Reading>().FirstOrDefault();
+
     private static DateTime TimeOf(string file) =>
         DateTime.TryParseExact(Path.GetFileName(file)[..^Ending.Length], TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : DateTime.MinValue;
 
@@ -145,5 +153,6 @@ public sealed class SnapshotStore(string folder)
         return Directory.Exists(home) ? Directory.GetFiles(home, "*" + Ending).Order(StringComparer.Ordinal) : [];
     }
 
-    private string FolderFor(string drive) => Path.Combine(folder, drive[..1].ToUpperInvariant());
+    // One letter for a drive in this PC, or something like "attic-pc~data" for one in another.
+    private string FolderFor(string drive) => Path.Combine(folder, OtherPc.Is(drive) ? OtherPc.NameOf(drive) + OtherPc.PathThere(drive).Replace('/', '~') : drive[..1].ToUpperInvariant());
 }

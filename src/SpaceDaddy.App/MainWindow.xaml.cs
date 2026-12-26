@@ -22,7 +22,10 @@ public partial class MainWindow : Window
     private static readonly TimeSpan OneWeek = TimeSpan.FromDays(7) - TimeSpan.FromHours(4);
     private static readonly TimeSpan OneMonth = TimeSpan.FromDays(30) - TimeSpan.FromHours(4);
 
+    private static readonly TimeSpan BetweenAsking = TimeSpan.FromMinutes(5);
+
     private Settings _settings = new([], []);
+    private DateTime _askedOtherPcs;
     private List<GrowthRow> _grew = [];
     private List<TidyRow> _tidy = [];
     private Action _next = () => { };
@@ -54,9 +57,16 @@ public partial class MainWindow : Window
         MapPage.Ask = AskAsync;
         MapPage.DriveWanted += drive => AddDriveAsync(drive).Go();
         MapPage.SettingsWanted += () => SettingsTab.IsChecked = true;
+        MapPage.OtherPcWanted += () =>
+        {
+            SettingsTab.IsChecked = true;
+            // The page has to be laid out before it can scroll.
+            Dispatcher.BeginInvoke(SettingsView.GoToOtherPc, DispatcherPriority.Input);
+        };
         SettingsView.Change = ChangeAsync;
         SettingsView.Said += (text, button, action) => Say(text, button, action);
         SettingsView.DriveAdded += drive => OnDriveAddedAsync(drive).Go();
+        SettingsView.DrivesFound += () => RefreshDrivesAsync().Go();
         SettingsView.DriveRemoved += () => OnDriveRemovedAsync().Go();
         SettingsView.WarningsChanged += () => RefreshOverviewAsync().Go();
         SettingsView.FileWanted += Launch;
@@ -72,7 +82,9 @@ public partial class MainWindow : Window
         {
             RefreshBinAsync().Go();
             // A drive may have been plugged in or pulled out since.
-            if (_hasStarted) RefreshDrivesAsync(onlyIfChanged: true).Go();
+            if (!_hasStarted) return;
+            RefreshDrivesAsync(onlyIfChanged: true).Go();
+            AskOtherPcsAsync().Go();
         };
     }
 
@@ -94,15 +106,16 @@ public partial class MainWindow : Window
         }
         if (Settings.Snapshots.IsEmpty && _settings.ReadyDrives().FirstOrDefault() is { } first)
         {
-            var wantsNightly = await WelcomeAsync(Words.Letter(first.Name));
+            var wantsNightly = await WelcomeAsync(Words.Letter(first.Root));
             if (wantsNightly && !await NightWatch.TurnOnAsync()) Say("Windows wouldn't turn on the nightly check. You can try again in Settings.");
         }
         var place = Place.Load();
         MapPage.CurrentView = place?.View ?? "";
-        await MapPage.StartAsync(_settings.ReadyDrives().Select(d => d.Name).ToList(), place?.Folder);
+        await MapPage.StartAsync(_settings.ReadyDrives().Select(d => d.Root).ToList(), place?.Folder);
         _hasStarted = true;
         await RefreshDrivesAsync();
         await FindTidyAsync();
+        await AskOtherPcsAsync();
     }
 
     private void OpenAt(Place place)
@@ -149,12 +162,22 @@ public partial class MainWindow : Window
     private async Task RefreshDrivesAsync(bool onlyIfChanged = false)
     {
         var settings = _settings;
-        var (all, ready) = await Task.Run(() => (Drives.All(settings.Drives), settings.ReadyDrives().Select(d => d.Name).ToList()));
+        var (all, ready) = await Task.Run(() => (Drives.All(settings.Drives), settings.ReadyDrives().Select(d => d.Root).ToList()));
         if (onlyIfChanged && _known is not null && all.SequenceEqual(_known)) return;
         _known = all;
         SettingsView.Show(_settings, all);
         await MapPage.UseDrivesAsync(ready, [.. all.Where(d => !d.IsOn)]);
         await RefreshOverviewAsync();
+    }
+
+    /// <summary>Finds out how full the drives on other PCs are now, and which of those PCs are on.</summary>
+    private async Task AskOtherPcsAsync()
+    {
+        if (DateTime.UtcNow - _askedOtherPcs < BetweenAsking || !_settings.Drives.Any(OtherPc.Is)) return;
+        _askedOtherPcs = DateTime.UtcNow;
+        await OtherPcs.RefreshAsync(_settings.Drives);
+        await RefreshDrivesAsync();
+        MapPage.ShowChips();
     }
 
     /// <summary>Starts watching a drive and shows it, which reads it if that's never been done.</summary>
@@ -193,14 +216,14 @@ public partial class MainWindow : Window
         var bin = Task.Run(RecycleBin.Size);
         var drives = await Task.Run(() => settings.ReadyDrives().Select(d =>
         {
-            var history = Settings.Snapshots.Readings(d.Name);
-            var before = Settings.Snapshots.Before(d.Name, since);
-            var latest = before is null ? null : Settings.Snapshots.Newest(d.Name);
+            var history = Settings.Snapshots.Readings(d.Root);
+            var before = Settings.Snapshots.Before(d.Root, since);
+            var latest = before is null ? null : Settings.Snapshots.Newest(d.Root);
             IReadOnlyList<Change> grew = before is null || latest is null ? [] : Growth.Grew(before, latest);
-            var outlook = Forecast.For(d.TotalSize, d.TotalFreeSpace, DateTimeOffset.Now, history, settings.LowGB);
-            var row = new DriveRow(d.Name, Words.Letter(d.Name), $"{Words.Size(d.TotalFreeSpace)} free of {Words.Size(d.TotalSize)}",
-                100.0 * (d.TotalSize - d.TotalFreeSpace) / d.TotalSize, Words.Describe(outlook), Palette.For(outlook.Mood));
-            return new DriveState(row, outlook, d.TotalFreeSpace, history, before?.TakenAt, grew);
+            var outlook = Forecast.For(d.Total, d.Free, DateTimeOffset.Now, history, settings.LowGB);
+            var row = new DriveRow(d.Root, Words.Letter(d.Root), $"{Words.Size(d.Free)} free of {Words.Size(d.Total)}",
+                d.UsedPercent, d.IsAway ? "Not answering" : Words.Describe(outlook), d.IsAway ? Palette.Quiet : Palette.For(outlook.Mood));
+            return new DriveState(row, outlook, d.Free, history, before?.TakenAt, grew);
         }).ToList());
         // Something newer was asked for while this was reading.
         if (turn != _refreshes) return;
@@ -341,7 +364,7 @@ public partial class MainWindow : Window
         CheckButton.IsEnabled = false;
         try
         {
-            await Task.WhenAll(_settings.ReadyDrives().Select(d => MapPage.ReadDriveAsync(d.Name)).ToList());
+            await Task.WhenAll(_settings.ReadyDrives().Select(d => MapPage.ReadDriveAsync(d.Root)).ToList());
         }
         finally
         {

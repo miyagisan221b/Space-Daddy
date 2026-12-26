@@ -11,9 +11,15 @@ using SpaceDaddy.Core;
 
 namespace SpaceDaddy.App;
 
-public sealed record DriveChip(string Root, string Letter, string FreeText, double UsedPercent, Brush Colour, Brush FreeColour, bool IsHere)
+public sealed record DriveChip(string Root, string Letter, string Name, string FreeText, double UsedPercent, Brush Colour, Brush FreeColour, bool IsHere)
 {
-    public string Spoken => $"{Letter}: {FreeText}";
+    public string Spoken => $"{Name}: {FreeText}";
+}
+
+/// <summary>One step of the path to where you are.</summary>
+public sealed record Crumb(FolderNode Folder)
+{
+    public string Name => OtherPc.Is(Folder.Name) ? Words.Letter(Folder.Name) : Folder.Name;
 }
 
 public partial class MapView : UserControl
@@ -90,6 +96,9 @@ public partial class MapView : UserControl
 
     public event Action? SettingsWanted;
 
+    /// <summary>Someone wants to add a drive that's in another PC.</summary>
+    public event Action? OtherPcWanted;
+
     /// <summary>A drive was read for the first time while you were looking at something else.</summary>
     public event Action<string>? Ready;
 
@@ -155,7 +164,7 @@ public partial class MapView : UserControl
     }
 
     /// <summary>Starts reading the saved check that will show first, before there is a window to show it in.</summary>
-    public static void ReadEarly() => _early = Task.Run(() => File.Exists(Settings.File) && FirstToShow([.. Settings.Load().ReadyDrives().Select(d => d.Name)], Place.Load()?.Folder) is { } first ? Read(Path.GetPathRoot(first) ?? first) : null);
+    public static void ReadEarly() => _early = Task.Run(() => File.Exists(Settings.File) && FirstToShow([.. Settings.Load().ReadyDrives().Select(d => d.Root)], Place.Load()?.Folder) is { } first ? Read(Path.GetPathRoot(first) ?? first) : null);
 
     private static Drive? Read(string root) => Settings.Snapshots.Newest(root) is { } saved ? new(saved, saved.ToTree()) : null;
 
@@ -174,7 +183,6 @@ public partial class MapView : UserControl
     public async Task UseDrivesAsync(IReadOnlyList<string> roots, IReadOnlyList<DriveChoice> spare)
     {
         _spareDrives = spare;
-        AddDriveButton.Visibility = spare.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (roots.SequenceEqual(_roots, StringComparer.OrdinalIgnoreCase)) return;
         _roots = [.. roots];
         ShowChips();
@@ -269,7 +277,18 @@ public partial class MapView : UserControl
     public async Task<bool> ReadDriveAsync(string root)
     {
         var last = _drives.TryGetValue(root, out var known) ? known.Check : IsBeingRead(root) ? null : await Task.Run(() => Settings.Snapshots.Newest(root));
-        var check = await RunScan(root, $"Reading {Words.Letter(root)}", last?.FileCount ?? 0, async (progress, cancel) => await NightWatch.CheckAsync(new DriveInfo(root), progress, cancel));
+        Snapshot? check;
+        try
+        {
+            check = await RunScan(root, $"Reading {Words.Letter(root)}", last?.FileCount ?? 0, async (progress, cancel) => await NightWatch.CheckAsync(root, progress, cancel));
+        }
+        catch (OtherPcException e)
+        {
+            // Other PCs get switched off all the time. What was known about it is still there to look at.
+            ShowChips();
+            Said?.Invoke(e.Message);
+            return false;
+        }
         if (check is null) return false;
         Use(new Drive(check, await Task.Run(check.ToTree)));
         Changed?.Invoke();
@@ -305,7 +324,7 @@ public partial class MapView : UserControl
 
         var trail = new List<FolderNode>();
         for (var n = node; n is not null; n = n.Above) trail.Insert(0, n);
-        Crumbs.ItemsSource = trail;
+        Crumbs.ItemsSource = trail.Select(f => new Crumb(f)).ToList();
         ShowSteps();
         ShowRescan();
         ShowChips();
@@ -322,13 +341,14 @@ public partial class MapView : UserControl
     {
         var isReading = IsBeingRead(_isOut ? _picked?.Path : Root);
         RescanButton.IsEnabled = !isReading && (!_isOut || _picked is not null);
-        RescanButton.Content = isReading ? "Reading" : _isOut || _here?.Above is null ? "Rescan drive" : "Rescan this folder";
+        // Another PC reads a whole drive quickly enough that there's no need for less.
+        RescanButton.Content = isReading ? "Reading" : _isOut || _here?.Above is null || OtherPc.Is(Root) ? "Rescan drive" : "Rescan this folder";
     }
 
     public void ShowChips()
     {
         var looks = LookAtDrives(_roots);
-        var chips = looks.Select(d => new DriveChip(d.Root, d.Root[..1], IsBeingRead(d.Root) ? "Reading now" : $"{Words.Size(d.Free)} free", d.UsedPercent, Palette.OfDrive(d.Root),
+        var chips = looks.Select(d => new DriveChip(d.Root, OtherPc.Is(d.Root) ? OtherPc.NameOf(d.Root)[..1].ToUpperInvariant() : d.Root[..1], OtherPc.Is(d.Root) ? Words.Letter(d.Root) : $"Drive {d.Root[..1]}", IsBeingRead(d.Root) ? "Reading now" : d.IsAway ? "Not answering" : $"{Words.Size(d.Free)} free", d.UsedPercent, Palette.OfDrive(d.Root),
             d.UsedPercent > 95 ? Palette.Act : d.UsedPercent > 88 ? Palette.Watch : Palette.Quiet, !_isOut && d.Root.Equals(Root, StringComparison.OrdinalIgnoreCase))).ToList();
         // Making them again for nothing would take the keyboard focus away.
         if (DriveChips.ItemsSource is not List<DriveChip> shown || !shown.SequenceEqual(chips)) DriveChips.ItemsSource = chips;
@@ -441,7 +461,8 @@ public partial class MapView : UserControl
     private static IEnumerable<FolderRow> Hidden(Snapshot check)
     {
         var hidden = check.TotalBytes - check.FreeBytes - check.Folders.GetValueOrDefault(check.Drive);
-        return hidden >= HiddenWorthShowing ? [new FolderRow(new("Hidden by Windows", hidden, 100.0 * hidden / check.TotalBytes, 0) { Where = "Needs admin rights to read" })] : [];
+        return hidden >= HiddenWorthShowing ? [new FolderRow(OtherPc.Is(check.Drive) ? new("Can't be read", hidden, 100.0 * hidden / check.TotalBytes, 0) { Where = $"Needs admin rights on {OtherPc.NameOf(check.Drive)}" }
+            : new("Hidden by Windows", hidden, 100.0 * hidden / check.TotalBytes, 0) { Where = "Needs admin rights to read" })] : [];
     }
 
     private void Toggle(FolderRow row)
@@ -543,7 +564,7 @@ public partial class MapView : UserControl
     {
         var kept = _manyPicked - _many.Count;
         PickedName.Text = _many.Count == 0 ? $"{_manyPicked} picked" : $"{_many.Count} picked  {Words.Size(_many.Sum(s => s.Bytes))}";
-        PickedPath.Text = _many.Count == 0 ? _isOut ? "Click one to go back to just that." : "Windows or your programs need these."
+        PickedPath.Text = _many.Count == 0 ? _isOut ? "Click one to go back to just that." : WhyNot("these")
             : kept == 0 ? "Move them together, or click one to go back to just that."
             : $"Leaves out {kept} more: needed by Windows or your programs, or inside something else you picked.";
         ShowButtons();
@@ -564,21 +585,26 @@ public partial class MapView : UserControl
         PickedName.Text = spot is not null ? $"{spot.Name}  {Words.Size(spot.Bytes)}"
             : _here is null ? "" : $"{(_here.Parent is null ? Words.Letter(_here.Name) : _here.Name)}  {Words.Size(_here.TotalBytes)}";
         PickedPath.Text = spot is null ? _here is null || Root is null || !_drives.TryGetValue(Root, out var drive) ? "" : $"{Freshness(drive.Check)} {(ListChoice.IsChecked == true ? "Open folders with the arrows. Hold Ctrl to pick several." : $"Bigger {(Map == Chart ? "star" : "world")}, more space. Scroll to zoom, drag to move, double-click to go in.")}"
-            : _isOut ? spot.Where : spot.Path ?? (spot.Where.Length > 0 ? spot.Where : "Too small to list one by one");
+            : _isOut ? spot.Where : spot.Path is { } at ? Words.Place(at) : (spot.Where.Length > 0 ? spot.Where : "Too small to list one by one");
         ShowButtons();
     }
 
     private void ShowButtons()
     {
         GoInButton.IsEnabled = _isOut ? _picked is not null : _picked?.Folder is { HasInside: true };
-        ExplorerButton.IsEnabled = _picked?.Path is not null;
+        ExplorerButton.IsEnabled = _picked?.Path is { } shown && !OtherPc.Is(shown);
         BinButton.IsEnabled = EraseButton.IsEnabled = Movable.Count > 0;
         BinButton.ToolTip = EraseButton.ToolTip = BinButton.IsEnabled || !IsMany && _picked?.Path is null ? null
             : _isOut ? "Only things inside a drive can be moved"
-            : _leaving.Count > 0 && (_picked?.Path is not { } path || _leaving.Contains(path)) ? "It's already on its way out" : "Windows or your programs need this";
+            : _leaving.Count > 0 && (_picked?.Path is not { } path || _leaving.Contains(path)) ? "It's already on its way out" : WhyNot("this");
     }
 
-    private static void ShowInExplorer(Spot spot) => Process.Start("explorer.exe", spot.File is not null ? $"/select,\"{spot.Path}\"" : $"\"{spot.Path}\"");
+    private string WhyNot(string what) => OtherPc.Is(Root) ? "Space Daddy only looks at other PCs. It can't remove anything there" : $"Windows or your programs need {what}";
+
+    private static void ShowInExplorer(Spot spot)
+    {
+        if (!OtherPc.Is(spot.Path)) Process.Start("explorer.exe", spot.File is not null ? $"/select,\"{spot.Path}\"" : $"\"{spot.Path}\"");
+    }
 
     internal async Task MoveToBinAsync()
     {
@@ -721,6 +747,11 @@ public partial class MapView : UserControl
     private async Task RescanAsync(FolderNode? folder)
     {
         if (folder is null || Path.GetPathRoot(folder.Path) is not { } root || IsBeingRead(root)) return;
+        if (OtherPc.Is(root))
+        {
+            await ReadDriveAsync(root);
+            return;
+        }
         // If it has gone, the folder it was in is what changed.
         while (folder.Parent is { } parent && !Directory.Exists(folder.Path)) folder = parent;
         if (folder.Parent is null)
@@ -749,7 +780,7 @@ public partial class MapView : UserControl
         if (((FrameworkElement)sender).DataContext is DriveChip { IsHere: false } chip) GoToAsync(chip.Root).Go();
     }
 
-    private void OnCrumb(object sender, RoutedEventArgs e) => Visit((FolderNode)((FrameworkElement)sender).DataContext);
+    private void OnCrumb(object sender, RoutedEventArgs e) => Visit(((Crumb)((FrameworkElement)sender).DataContext).Folder);
 
     private void OnView(object sender, RoutedEventArgs e)
     {
@@ -857,7 +888,7 @@ public partial class MapView : UserControl
 
     private void OnCopy(object sender, RoutedEventArgs e)
     {
-        var paths = (IsMany ? _many : _picked is null ? [] : [_picked]).Select(s => s.Path).OfType<string>().ToList();
+        var paths = (IsMany ? _many : _picked is null ? [] : [_picked]).Select(s => s.Path).OfType<string>().Select(p => OtherPc.Is(p) ? OtherPc.PathThere(p) : p).ToList();
         if (paths.Count > 0) Clipboard.SetText(string.Join(Environment.NewLine, paths));
     }
 
@@ -890,9 +921,12 @@ public partial class MapView : UserControl
             item.Click += (_, _) => DriveWanted?.Invoke(drive.Root);
             menu.Items.Add(item);
         }
+        if (_spareDrives.Count > 0) menu.Items.Add(new Separator());
+        var other = new MenuItem { Header = "On another PC" };
+        other.Click += (_, _) => OtherPcWanted?.Invoke();
+        menu.Items.Add(other);
         var settings = new MenuItem { Header = "All drives" };
         settings.Click += (_, _) => SettingsWanted?.Invoke();
-        menu.Items.Add(new Separator());
         menu.Items.Add(settings);
         return menu;
     }

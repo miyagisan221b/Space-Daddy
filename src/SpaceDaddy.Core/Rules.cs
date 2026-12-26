@@ -14,6 +14,7 @@ public sealed record KeepRule(string Name, string Folder, string Match, int Keep
     {
         // The \\?\ and \\.\ forms would get around the list of protected folders.
         if (string.IsNullOrWhiteSpace(Folder) || !Path.IsPathFullyQualified(Folder) || Folder.StartsWith(@"\\?\") || Folder.StartsWith(@"\\.\")) return "Pick a folder to look in.";
+        if (OtherPc.Is(Folder)) return "Rules only work for folders on this PC.";
         // A rule typed without KeepDays reads as 0, which would offer everything.
         if (KeepDays is < 1 or > LongestKeep) return $"Keep things for 1 to {LongestKeep} days.";
         if (string.IsNullOrWhiteSpace(Match)) return "Say which names it covers.";

@@ -49,6 +49,17 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </Border>
+            <Border x:Name="OtherPcCard" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Drives on another PC" FontWeight="SemiBold" />
+                    <TextBlock Text="For Linux PCs you can already open with SSH. Space Daddy only looks. It never changes anything there." Style="{StaticResource Quiet}" FontSize="13" Margin="0,2,0,10" />
+                    <StackPanel Orientation="Horizontal">
+                        <ComboBox x:Name="PcBox" IsEditable="True" Width="240" KeyDown="OnPcKey" AutomationProperties.Name="The other PC's name" />
+                        <Button x:Name="FindButton" Content="Find its drives" Click="OnFind" Margin="8,0,0,0" />
+                    </StackPanel>
+                    <TextBlock x:Name="PcNote" Style="{StaticResource Quiet}" Margin="0,10,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </Border>
 
             <TextBlock Text="Nightly check" Style="{StaticResource Heading}" />
             <TextBlock Text="This is how it knows what grew. It never changes your files." Style="{StaticResource Quiet}" />

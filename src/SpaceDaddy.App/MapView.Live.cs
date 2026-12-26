@@ -45,6 +45,8 @@ public partial class MapView
     {
         if (!IsLive || Root is not { } root || root.Equals(_live?.Root, StringComparison.OrdinalIgnoreCase)) return;
         StopWatching();
+        // Other PCs don't say what changes.
+        if (OtherPc.Is(root)) return;
         _live = LiveDrive.Watch(root, PresentationSource.FromVisual(this) as HwndSource);
         if (_live is null) return;
         _liveSince = DateTimeOffset.Now;

@@ -109,7 +109,7 @@ public partial class MapView
         var tree = _drives.TryGetValue(drive.Root, out var known) ? known.Tree : new FolderNode(drive.Root, null);
         return new(drive.Title, drive.Used, drive.UsedPercent, Palette.HueOf(drive.Root), tree)
         {
-            Where = IsBeingRead(drive.Root) ? "Reading now" : $"{Words.Size(drive.Free)} free of {Words.Size(drive.Total)}",
+            Where = IsBeingRead(drive.Root) ? "Reading now" : drive.IsAway ? $"Not answering. Last time: {Words.Size(drive.Free)} free of {Words.Size(drive.Total)}" : $"{Words.Size(drive.Free)} free of {Words.Size(drive.Total)}",
         };
     }
 

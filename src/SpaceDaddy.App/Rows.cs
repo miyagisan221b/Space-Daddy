@@ -163,7 +163,7 @@ public static class Palette
     public static Brush Rest { get; } = Solid(220, 0.12, 0.5, 1);
     public static Brush Quiet { get; } = Solid(219, 0.25, 0.71, 1);
 
-    public static double HueOf(string drive) => char.ToUpperInvariant(drive.FirstOrDefault('C')) switch
+    public static double HueOf(string drive) => OtherPc.Is(drive) ? OtherHue(drive) : char.ToUpperInvariant(drive.FirstOrDefault('C')) switch
     {
         'C' => Cyan,
         'D' => Violet,
@@ -171,6 +171,15 @@ public static class Palette
         'V' => Teal,
         var letter => OtherDrives[letter % OtherDrives.Length],
     };
+
+    // Goes by the PC's name. Any other drive in the same PC moves on from there, so it never matches the main one.
+    private static double OtherHue(string drive)
+    {
+        var folder = OtherPc.PathThere(drive);
+        return OtherDrives[(Sum(OtherPc.NameOf(drive)) + (folder == "/" ? 0 : 1 + Sum(folder) % (OtherDrives.Length - 1))) % OtherDrives.Length];
+
+        static int Sum(string name) => name.Select((c, i) => char.ToLowerInvariant(c) * (i + 1)).Sum();
+    }
 
     public static Brush OfDrive(string drive) => Solid(HueOf(drive), 0.95, 0.65, 1);
 

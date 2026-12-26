@@ -591,7 +591,7 @@ public sealed class ChartView : FrameworkElement, ISkyMap
         while (top.Parent is { } parent) top = parent;
         var name = _lettering.Of(spot.Name, 14, true);
         var share = _lettering.Of($"{spot.SizeText}, {100.0 * spot.Bytes / Math.Max(1, top.TotalBytes):0.#}% of what's on {Words.Letter(top.Name)}", 13, false);
-        var hint = _lettering.Of(spot.Folder is { HasInside: true } ? "Double-click to go in" : spot.File is null ? "Nothing big inside" : "Double-click to show the file", 12, false);
+        var hint = _lettering.Of(spot.Folder is { HasInside: true } ? "Double-click to go in" : spot.File is null ? "Nothing big inside" : OtherPc.Is(spot.Path) ? "On another PC" : "Double-click to show the file", 12, false);
         var (w, h) = (Math.Max(name.Width, Math.Max(share.Width, hint.Width)) + 24, name.Height + share.Height + hint.Height + 18);
         var left = Math.Clamp(at.X - w / 2, 4, Math.Max(4, ActualWidth - w - 4));
         var y = at.Y + size + 14;

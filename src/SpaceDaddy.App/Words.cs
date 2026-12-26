@@ -25,7 +25,12 @@ public static class Words
         static string Many(int count, string what) => count switch { 0 => "", 1 => $"1 {what}", _ => $"{count:N0} {what}s" };
     }
 
-    public static string Letter(string drive) => drive[..2];
+    /// <summary>What to call a drive: "C:", or "attic-pc /data" for one in another PC. The one Linux itself is on just gets the PC's name.</summary>
+    public static string Letter(string drive) => !OtherPc.Is(drive) ? drive[..2]
+        : OtherPc.PathThere(drive) is { Length: > 1 } folder ? $"{OtherPc.NameOf(drive)} {folder}" : OtherPc.NameOf(drive);
+
+    /// <summary>A path the way people would write it.</summary>
+    public static string Place(string path) => OtherPc.Is(path) ? $"{OtherPc.PathThere(path)} on {OtherPc.NameOf(path)}" : path;
 
     public static string DaysLeft(int days) => days switch
     {
